@@ -1040,6 +1040,8 @@ class CentralAgendaView extends obsidian.ItemView {
     super(leaf);
     this.plugin = plugin;
     this.mode = plugin.settings.defaultView || 'month';
+    const P = obsidian.Platform || {};
+    if ((P.isPhone || (P.isMobile && !P.isTablet)) && (this.mode === 'week' || this.mode === 'month')) this.mode = 'list';
     this.cursor = moment().startOf('day');
     this.bodyScroll = null;
     this.refresh = obsidian.debounce(() => this.render(), 300, true);
@@ -1350,6 +1352,7 @@ class CentralAgendaView extends obsidian.ItemView {
 class EventModal extends obsidian.Modal {
   constructor(app, plugin, pre) {
     super(app);
+    if (this.modalEl) this.modalEl.addClass('central-modal');
     this.plugin = plugin;
     const p = pre || {};
     const start = p.start || moment().add(1, 'hour').startOf('hour').format('HH:mm');
@@ -1456,6 +1459,7 @@ class EventModal extends obsidian.Modal {
 class IcsDetailModal extends obsidian.Modal {
   constructor(app, plugin, item) {
     super(app);
+    if (this.modalEl) this.modalEl.addClass('central-modal');
     this.plugin = plugin;
     this.item = item;
   }
@@ -2117,6 +2121,7 @@ class TaskPanel extends ProjectPanel {
 class TaskModal extends obsidian.Modal {
   constructor(app, plugin, projectFile) {
     super(app);
+    if (this.modalEl) this.modalEl.addClass('central-modal');
     this.plugin = plugin;
     this.projectFile = projectFile;
     this.data = { title: '', priority: 'Normal', due: '', status: 'Pendente', aguardando: '' };
@@ -2173,6 +2178,7 @@ class TaskModal extends obsidian.Modal {
 class PromptModal extends obsidian.Modal {
   constructor(app, title, placeholder, onSubmit) {
     super(app);
+    if (this.modalEl) this.modalEl.addClass('central-modal');
     this.title = title;
     this.placeholder = placeholder;
     this.onSubmit = onSubmit;
@@ -2924,10 +2930,92 @@ class SyncEngine {
   }
 }
 
+// Tenta indexar um arquivo que existe no disco mas não no índice do Obsidian (mobile não tem file watcher).
+async function reconcileIndexed(app, p) {
+  const ad = app.vault.adapter;
+  if (typeof ad.reconcileFile !== 'function') return false;
+  try {
+    const parts = p.split('/');
+    parts.pop();
+    let dir = '';
+    for (const seg of parts) {
+      dir = dir ? dir + '/' + seg : seg;
+      if (!app.vault.getAbstractFileByPath(dir) && typeof ad.reconcileFolderCreation === 'function') {
+        try { await ad.reconcileFolderCreation(dir, dir); } catch (e) { /* tenta mesmo assim */ }
+      }
+    }
+    await ad.reconcileFile(p, p);
+    return true;
+  } catch (e) { return false; }
+}
+
+// Camada de arquivos do sync. Fora de configDir/.trash/*.sync-tmp usa a API de Vault (indexa na hora);
+// dentro de configDir usa o adaptador direto. hooks.restartHint() é chamado quando não há como indexar.
+function buildSyncFs(app, hooks) {
+  const vault = app.vault;
+  const ad = vault.adapter;
+  const cfg = vault.configDir;
+  const viaVault = (p) => !(p === cfg || p.startsWith(cfg + '/')) && !p.startsWith('.trash/') && !p.endsWith('.sync-tmp');
+  const parent = (p) => { const i = p.lastIndexOf('/'); return i > 0 ? p.slice(0, i) : ''; };
+  const isFile = (f) => !!f && typeof f.extension === 'string';
+  const mk = async (dir) => {
+    if (!dir || await ad.exists(dir)) return;
+    const i = dir.lastIndexOf('/');
+    if (i > 0) await mk(dir.slice(0, i));
+    try { await ad.mkdir(dir); } catch (e) { if (!(await ad.exists(dir))) throw e; }
+  };
+  const mkVault = async (dir) => {
+    if (!dir || vault.getAbstractFileByPath(dir)) return;
+    const i = dir.lastIndexOf('/');
+    if (i > 0) await mkVault(dir.slice(0, i));
+    try { await vault.createFolder(dir); } catch (e) { if (!(await ad.exists(dir))) throw e; }
+  };
+  const hint = async (p) => { if (!(await reconcileIndexed(app, p)) && hooks && hooks.restartHint) hooks.restartHint(); };
+  const fs = {
+    list: async (dir) => { const r = await ad.list(dir); return { files: r.files || [], folders: r.folders || [] }; },
+    stat: async (p) => { const x = await ad.stat(p); return x && x.type === 'file' ? { size: x.size, mtime: x.mtime } : null; },
+    readBinary: (p) => ad.readBinary(p),
+    exists: (p) => ad.exists(p),
+    write: async (p, buf, mtime) => {
+      const o = mtime ? { mtime } : undefined;
+      if (!viaVault(p)) {
+        // .sync-tmp de um destino na vault: cria as pastas pela API de Vault para que fiquem indexadas
+        if (p.endsWith('.sync-tmp') && viaVault(p.slice(0, -'.sync-tmp'.length))) await mkVault(parent(p)); else await mk(parent(p));
+        await ad.writeBinary(p, buf, o);
+        return;
+      }
+      const f = vault.getAbstractFileByPath(p);
+      if (isFile(f)) { await vault.modifyBinary(f, buf, o); return; }
+      if (await ad.exists(p)) { await ad.writeBinary(p, buf, o); await hint(p); return; } // índice desatualizado
+      await mkVault(parent(p));
+      await vault.createBinary(p, buf, o);
+    },
+    remove: async (p) => {
+      if (viaVault(p)) {
+        const f = vault.getAbstractFileByPath(p);
+        if (isFile(f)) { await vault.delete(f); return; }
+      }
+      await ad.remove(p);
+    },
+    rename: async (a, b) => {
+      if (a.endsWith('.sync-tmp') && viaVault(b)) {
+        const st = await ad.stat(a);
+        const buf = await ad.readBinary(a);
+        await fs.write(b, buf, st && st.mtime);
+        await ad.remove(a);
+        return;
+      }
+      await ad.rename(a, b);
+    },
+  };
+  return fs;
+}
+
 // Modal: código de plugin recebido pela sincronização precisa de confirmação.
 class PluginCodeModal extends obsidian.Modal {
   constructor(app, ids, done) {
     super(app);
+    if (this.modalEl) this.modalEl.addClass('central-modal');
     this.ids = ids;
     this.done = done;
     this.answered = false;
@@ -2970,6 +3058,7 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
     this.syncStatus = { state: 'idle' };
     this.syncDebounced = obsidian.debounce(() => this.runSync(false), 15000, true);
     this.addCommand({ id: 'sync-now', name: 'Sincronizar agora', callback: () => this.runSync(true) });
+    this.addCommand({ id: 'reindex-received', name: 'Reindexar arquivos recebidos', callback: () => this.reindexReceived() });
     for (const ev of ['modify', 'create', 'delete']) this.registerEvent(this.app.vault.on(ev, (f) => this.onVaultChange(f)));
     this.registerEvent(this.app.vault.on('rename', (f, old) => this.onVaultChange(f, old)));
     this.addRibbonIcon('calendar-days', 'Abrir Agenda', () => this.activateView(AGENDA_TYPE));
@@ -3447,9 +3536,14 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
     s.minutes = Math.max(1, Number(s.minutes) || 5);
     let migrate = false;
     if (!s.device) {
-      const mobile = obsidian.Platform && obsidian.Platform.isMobile;
+      const P = obsidian.Platform || {};
+      const mobile = !!(P.isMobile || P.isMobileApp || P.isAndroidApp || P.isIosApp);
       s.device = (mobile ? 'celular' : 'desktop') + '-' + Math.random().toString(36).slice(2, 6);
       migrate = true;
+    }
+    {
+      const P = obsidian.Platform || {};
+      if ((P.isMobile || P.isMobileApp || P.isAndroidApp || P.isIosApp) && /^desktop-/.test(s.device)) { s.device = s.device.replace(/^desktop-/, 'celular-'); migrate = true; }
     }
     const st = this.secretStore();
     if (st && s.secret) {
@@ -3533,7 +3627,6 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
       if (i > 0) await mk(dir.slice(0, i));
       try { await ad.mkdir(dir); } catch (e) { if (!(await ad.exists(dir))) throw e; }
     };
-    const parent = (p) => { const i = p.lastIndexOf('/'); return i > 0 ? p.slice(0, i) : ''; };
     return {
       state,
       device: this.settings.sync.device,
@@ -3552,15 +3645,7 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
         const f = this.app.workspace.getActiveFile();
         return !!f && f.path === p && Date.now() - (this.syncTouched[p] || 0) < 2000;
       },
-      fs: {
-        list: async (dir) => { const r = await ad.list(dir); return { files: r.files || [], folders: r.folders || [] }; },
-        stat: async (p) => { const x = await ad.stat(p); return x && x.type === 'file' ? { size: x.size, mtime: x.mtime } : null; },
-        readBinary: (p) => ad.readBinary(p),
-        exists: (p) => ad.exists(p),
-        remove: (p) => ad.remove(p),
-        rename: (a, b) => ad.rename(a, b),
-        write: async (p, buf, mtime) => { await mk(parent(p)); await ad.writeBinary(p, buf, mtime ? { mtime } : undefined); },
-      },
+      fs: buildSyncFs(this.app, { restartHint: () => this.restartHint() }),
       raw: {
         mkdirp: mk,
         writeBinary: (p, buf) => ad.writeBinary(p, buf),
@@ -3569,6 +3654,31 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
         rmdir: (p, rec) => ad.rmdir(p, rec),
       },
     };
+  }
+
+  restartHint() {
+    if (this.restartHinted) return;
+    this.restartHinted = true;
+    new obsidian.Notice('Reinicie o Obsidian para ver os arquivos recebidos.');
+  }
+
+  // Arquivos que existem no disco (e na base do sync) mas não no índice do Obsidian.
+  async reindexReceived() {
+    const vault = this.app.vault;
+    const ad = vault.adapter;
+    const cfg = vault.configDir;
+    const state = this.syncState || await this.loadSyncState();
+    let missing = 0;
+    let fixed = 0;
+    for (const p of Object.keys(state.base || {})) {
+      if (p === cfg || p.startsWith(cfg + '/') || p.startsWith('.trash/')) continue;
+      if (vault.getAbstractFileByPath(p) || !(await ad.exists(p))) continue;
+      missing++;
+      if (await reconcileIndexed(this.app, p)) fixed++;
+    }
+    if (!missing) new obsidian.Notice('Todos os arquivos sincronizados já estão no índice.');
+    else if (fixed === missing) new obsidian.Notice('Reindexados ' + fixed + ' arquivo(s).');
+    else { this.restartHint(); }
   }
 
   setSyncStatus(patch) {
@@ -3688,5 +3798,5 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
 };
 
 if (typeof module !== 'undefined') {
-  module.exports.__test = { parseICS, resolveTz, zonedToMs, classifyProjectItems, toggleLineInContent, appendActionToContent, applyProjectPanel, applyTaskPanel, applyPanel, escapeBlockMarkers, isTodayFlag, setTaskStatus, taskProgress, normTaskStatus, isImpedStatus, compareTasks, buildTaskContent, decide, isSyncExcluded, isSafeSyncPath, nfc, pluginCodeId, syncTimeoutMs, parseExcludes, conflictName, SyncEngine, sha256Hex, globToRegExp, syncStamp };
+  module.exports.__test = { parseICS, resolveTz, zonedToMs, classifyProjectItems, toggleLineInContent, appendActionToContent, applyProjectPanel, applyTaskPanel, applyPanel, escapeBlockMarkers, isTodayFlag, setTaskStatus, taskProgress, normTaskStatus, isImpedStatus, compareTasks, buildTaskContent, decide, isSyncExcluded, isSafeSyncPath, nfc, pluginCodeId, syncTimeoutMs, buildSyncFs, reconcileIndexed, parseExcludes, conflictName, SyncEngine, sha256Hex, globToRegExp, syncStamp };
 }

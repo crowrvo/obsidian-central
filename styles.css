@@ -387,3 +387,65 @@
 .central-view .central-sync-badge.is-error { color: var(--text-error); border-color: var(--text-error); }
 .central-view .central-sync-badge.is-syncing::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border: 2px solid var(--text-muted); border-top-color: transparent; border-radius: 50%; animation: central-spin 0.8s linear infinite; }
 @keyframes central-spin { to { transform: rotate(360deg); } }
+
+/* ===== mobile (body.is-phone / body.is-mobile; desktop inalterado) ===== */
+body.is-mobile .central-view :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { min-height: 40px; font-size: 16px; }
+body.is-mobile .central-view .central-small-btn, body.is-mobile .central-view .central-sync-badge { min-height: 36px; }
+body.is-mobile .central-view .central-tabs { display: flex; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+body.is-mobile .central-view .central-tabs::-webkit-scrollbar { display: none; }
+body.is-mobile .central-view .central-tab { flex: 0 0 auto; height: 36px; white-space: nowrap; }
+body.is-mobile .central-view .central-task, body.is-mobile .central-view .central-pp-item, body.is-mobile .central-view .central-pp-row, body.is-mobile .central-view .central-today-row, body.is-mobile .central-view .central-aglist-row, body.is-mobile .central-view .central-recent-item { min-height: 44px; }
+body.is-mobile .central-view .central-check { width: 26px; height: 26px; }
+body.is-mobile .central-view .central-check svg { width: 14px; height: 14px; }
+body.is-mobile .central-view .central-tp-bigcheck { width: 34px; height: 34px; }
+body.is-mobile .central-view .central-ag-icon-btn { min-width: 40px; height: 40px; }
+body.is-mobile .modal.central-modal :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { min-height: 40px; font-size: 16px; }
+body.is-mobile .modal.central-modal button { min-height: 40px; }
+body.is-mobile .modal.central-modal .modal-button-container button { flex: 1; }
+
+body.is-phone .modal.central-modal { width: 100%; max-width: 100%; margin: 0; }
+body.is-phone .central-view:not(.central-pp) { padding: 14px; gap: 12px; overflow-x: hidden; }
+body.is-phone .central-view.central-pp { padding: 0; gap: 12px; max-width: 100%; }
+body.is-phone .central-view .central-grid, body.is-phone .central-view .central-col { gap: 12px; }
+body.is-phone .central-view .central-card { padding: 14px; }
+body.is-phone .central-view .central-header { flex-direction: column; align-items: stretch; gap: 10px; }
+body.is-phone .central-view .central-greeting { font-size: 1.6em; }
+body.is-phone .central-view .central-capture { width: 100%; min-width: 0; box-sizing: border-box; }
+body.is-phone .central-view .central-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+body.is-phone .central-view .central-kpi { padding: 14px; }
+body.is-phone .central-view .central-kpi-value { font-size: 2em; margin-top: 14px; white-space: nowrap; }
+body.is-phone .central-view .central-shortcuts { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
+body.is-phone .central-view .central-shortcut { flex-direction: column; justify-content: center; gap: 4px; min-height: 64px; padding: 8px 4px; text-align: center; }
+body.is-phone .central-view .central-shortcut-label { text-align: center; font-size: var(--font-ui-smaller); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.is-phone .central-view .central-task-meta { padding-left: 38px; }
+
+/* painéis de projeto/tarefa */
+body.is-phone .central-view .central-pp-head { padding: 12px; gap: 10px; }
+body.is-phone .central-view.central-pp .central-pp-head .central-tabs { flex: 1 1 calc(100% - 48px); min-width: 0; height: 40px; }
+body.is-phone .central-view.central-pp .central-pp-head .central-tab { height: auto; }
+body.is-phone .central-view.central-pp select.central-pill, body.is-phone .central-view.central-pp .central-tp-head select, body.is-phone .central-view.central-pp .central-pp-head .central-pp-status { height: 40px; line-height: 38px; font-size: 16px; }
+body.is-phone .central-view.central-pp .central-pp-head .central-tp-star { height: 40px; padding: 0 14px; }
+body.is-phone .central-view.central-pp .central-pp-head select.central-pp-status { flex: 1 1 0; min-width: 0; }
+body.is-phone .central-view .central-pp-top, body.is-phone .central-view .central-pp-cols { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+body.is-phone .central-view .central-pp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.is-phone .central-view .central-tp-fields { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px; }
+body.is-phone .central-view .central-tp-fieldbody { flex-wrap: nowrap; }
+body.is-phone .central-view .central-tp-fieldbody > :is(input, select) { flex: 1 1 auto; width: 100%; min-width: 0; }
+body.is-phone .central-view .central-card > .central-small-btn { width: 100%; }
+
+/* agenda */
+body.is-phone .central-view .central-ag-toolbar { gap: 8px; }
+body.is-phone .central-view .central-ag-title { font-size: 1.1em; margin: 0 2px; }
+body.is-phone .central-view .central-ag-chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+body.is-phone .central-view .central-ag-chip { flex: none; height: 34px; }
+body.is-phone .central-view .central-month-cell { min-height: 64px; padding: 3px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 3px; }
+body.is-phone .central-view .central-month-num { flex: 0 0 100%; justify-content: flex-start; }
+body.is-phone .central-view .central-month-cell .central-ev { width: 8px; height: 8px; min-width: 8px; min-height: 0; padding: 0; margin: 0; border: none; border-radius: 50%; background: var(--evc); overflow: hidden; font-size: 0; }
+body.is-phone .central-view .central-month-cell .central-ev > * { display: none; }
+body.is-phone .central-view .central-month-cell .central-more { margin: 0; padding: 0; font-size: 10px; flex: 0 0 auto; }
+body.is-phone .central-view .central-tg-row { grid-template-columns: 36px repeat(var(--ncols), minmax(0, 1fr)); }
+body.is-phone .central-view .central-tg-gutter { padding: 4px 2px; font-size: 10px; }
+body.is-phone .central-view .central-tg-hour { padding-right: 3px; }
+body.is-phone .central-view .central-tg-scroll { max-height: calc(100dvh - 260px); }
+body.is-phone .central-view .central-aglist-time { width: 72px; }
+body.is-phone .central-view .central-today-time { width: 48px; }
