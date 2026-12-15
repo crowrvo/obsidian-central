@@ -3753,6 +3753,7 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
 
   async runSync(manual, opts) {
     const s = this.settings.sync;
+    this.vaultSyncLastTick = Date.now();
     if (!s.enabled) { if (manual) new obsidian.Notice('Ative a sincronização nas configurações da Central.'); return; }
     if (!/^https?:\/\//i.test(String(s.url).trim()) || !s.token) {
       this.setSyncStatus({ state: 'error', error: 'Configure a URL e o token.' });
@@ -3811,8 +3812,32 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
   rescheduleVaultSync() {
     if (this.vaultSyncTimer) window.clearInterval(this.vaultSyncTimer);
     const ms = Math.max(1, Number(this.settings.sync.minutes) || 5) * 60000;
-    this.vaultSyncTimer = window.setInterval(() => { if (this.settings.sync.enabled) this.runSync(false); }, ms);
+    this.vaultSyncMs = ms;
+    if (!this.vaultSyncLastTick) this.vaultSyncLastTick = Date.now();
+    // Em segundo plano (minimizado, outra janela em foco, app do celular fechado na tela) não consulta o servidor:
+    // economiza requisições. Edições locais continuam subindo pelo debounce de onVaultChange.
+    this.vaultSyncTimer = window.setInterval(() => {
+      if (!this.settings.sync.enabled || this.appInBackground()) return;
+      this.vaultSyncLastTick = Date.now();
+      this.runSync(false);
+    }, ms);
     this.registerInterval(this.vaultSyncTimer);
+    if (!this.vaultSyncFgHooked) {
+      this.vaultSyncFgHooked = true;
+      // Ao voltar para o app, sincroniza na hora se a última consulta já passou do intervalo.
+      const onForeground = () => {
+        if (!this.settings.sync.enabled || this.appInBackground()) return;
+        if (Date.now() - (this.vaultSyncLastTick || 0) < (this.vaultSyncMs || 300000)) return;
+        this.vaultSyncLastTick = Date.now();
+        this.runSync(false);
+      };
+      this.registerDomEvent(document, 'visibilitychange', onForeground);
+      this.registerDomEvent(window, 'focus', onForeground);
+    }
+  }
+
+  appInBackground() {
+    return document.visibilityState === 'hidden' || (typeof document.hasFocus === 'function' && !document.hasFocus());
   }
 
   onVaultChange(file, oldPath) {
