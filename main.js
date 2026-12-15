@@ -564,6 +564,8 @@ function parseICS(text, winStart, winEnd) {
 class CentralView extends obsidian.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
+    // No celular a view entra no histórico da aba: abrir uma nota navega nesta aba e o "voltar" retorna aqui.
+    this.navigation = obsidian.Platform.isMobile;
     this.plugin = plugin;
     this.tab = 'hoje';
     this.filterKey = null;
@@ -1046,6 +1048,7 @@ function renderItemChip(parent, it, plugin, block) {
 class CentralAgendaView extends obsidian.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
+    this.navigation = obsidian.Platform.isMobile;
     this.plugin = plugin;
     this.mode = plugin.settings.defaultView || 'month';
     const P = obsidian.Platform || {};
@@ -3157,6 +3160,13 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
   async activateView(type) {
     type = type || VIEW_TYPE;
     const ws = this.app.workspace;
+    // Celular: navega na aba atual (entra no histórico), assim o botão voltar retorna à tela anterior em vez de fechar o app.
+    if (obsidian.Platform.isMobile) {
+      const cur = ws.getLeaf(false);
+      if (!(cur.view && cur.view.getViewType && cur.view.getViewType() === type)) await cur.setViewState({ type, active: true });
+      ws.setActiveLeaf(cur, { focus: true });
+      return cur;
+    }
     const existing = ws.getLeavesOfType(type);
     if (existing.length) {
       ws.revealLeaf(existing[0]);
@@ -3228,6 +3238,8 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
   openNote(file, e) {
     const ws = this.app.workspace;
     if (e && (e.ctrlKey || e.metaKey)) { openAndReveal(ws, ws.getLeaf('tab'), file); return; }
+    // Celular: navega na própria aba (Central/Agenda/nota atual) para o botão voltar retornar à tela anterior.
+    if (obsidian.Platform.isMobile) { openAndReveal(ws, ws.getLeaf(false), file); return; }
     let best = null;
     for (const l of ws.getLeavesOfType('markdown')) {
       if (l.getRoot && l.getRoot() !== ws.rootSplit) continue;
