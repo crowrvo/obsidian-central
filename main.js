@@ -172,7 +172,14 @@ function greeting() {
 // ---------- agenda: helpers ----------
 // Notas abrem em modo leitura (preview); outros tipos (ex.: .base) abrem normalmente.
 function readingState(file) {
-  return file && file.extension === 'md' ? { state: { mode: 'preview' } } : undefined;
+  return file && file.extension === 'md' ? { active: true, state: { mode: 'preview' } } : { active: true };
+}
+
+// Abre o arquivo e traz a aba para a frente (sem isso a aba reaproveitada fica em segundo plano).
+async function openAndReveal(ws, leaf, file) {
+  await leaf.openFile(file, readingState(file));
+  ws.setActiveLeaf(leaf, { focus: true });
+  if (ws.revealLeaf) await ws.revealLeaf(leaf);
 }
 
 function pad2(n) { return String(n).padStart(2, '0'); }
@@ -3220,13 +3227,13 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
   // Abre a nota sem substituir a aba da Central/Agenda.
   openNote(file, e) {
     const ws = this.app.workspace;
-    if (e && (e.ctrlKey || e.metaKey)) { ws.getLeaf('tab').openFile(file, readingState(file)); return; }
+    if (e && (e.ctrlKey || e.metaKey)) { openAndReveal(ws, ws.getLeaf('tab'), file); return; }
     let best = null;
     for (const l of ws.getLeavesOfType('markdown')) {
       if (l.getRoot && l.getRoot() !== ws.rootSplit) continue;
       if (!best || (l.activeTime || 0) > (best.activeTime || 0)) best = l;
     }
-    (best || ws.getLeaf('tab')).openFile(file, readingState(file));
+    openAndReveal(ws, best || ws.getLeaf('tab'), file);
   }
 
   // ----- agenda: coleta compartilhada (Agenda/, Tarefas com due, calendários ICS) -----
@@ -3456,7 +3463,7 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
     } else if (s.type === 'file') {
       let f = this.app.vault.getAbstractFileByPath(target);
       if (!f) f = this.app.metadataCache.getFirstLinkpathDest(target, '');
-      if (f instanceof obsidian.TFile) this.app.workspace.getLeaf('tab').openFile(f, readingState(f));
+      if (f instanceof obsidian.TFile) openAndReveal(this.app.workspace, this.app.workspace.getLeaf('tab'), f);
       else new obsidian.Notice('Arquivo não encontrado: ' + target);
     } else {
       let id = target;
