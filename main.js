@@ -862,6 +862,7 @@ class CentralView extends obsidian.ItemView {
         if (!t.done && t.due < today) d.addClass('is-overdue');
         else if (!t.done && t.due === today) d.addClass('is-today');
       }
+      makeRowOpenable(row, meta, (e) => this.openNote(t.file, e));
     }
   }
 
@@ -1501,6 +1502,18 @@ class IcsDetailModal extends obsidian.Modal {
   onClose() { this.contentEl.empty(); }
 }
 
+// Linha clicável que abre a nota; ignora checkbox, chip de projeto, links e botões.
+function makeRowOpenable(row, meta, open) {
+  row.addClass('is-openable');
+  row.addEventListener('click', (e) => {
+    if (e.target && e.target.closest && e.target.closest('.central-check, .central-proj-chip, .central-open-btn, a, button')) return;
+    open(e);
+  });
+  const b = meta.createEl('button', { cls: 'central-open-btn', attr: { 'aria-label': 'Abrir', title: 'Abrir' } });
+  obsidian.setIcon(b, 'arrow-up-right');
+  b.addEventListener('click', (e) => { e.stopPropagation(); open(e); });
+}
+
 // ---------- projetos: lógica pura (testável) ----------
 const IMPED_RE = /impediment|aguardando|bloque/i;
 const TASK_PREFIX_RE = /^\s*(?:[-*+]|\d+[.)])\s+\[.\]\s?/;
@@ -1849,6 +1862,7 @@ class ProjectPanel extends obsidian.MarkdownRenderChild {
         if (t.due < today) d.addClass('is-overdue');
         else if (t.due === today) d.addClass('is-today');
       }
+      makeRowOpenable(r, meta, (e) => this.plugin.openNote(t.file, e));
     }
     if (opts.limit && list.length > opts.limit) {
       const tg = card.createDiv({ cls: 'central-toggle' });

@@ -449,3 +449,25 @@ body.is-phone .central-view .central-tg-hour { padding-right: 3px; }
 body.is-phone .central-view .central-tg-scroll { max-height: calc(100dvh - 260px); }
 body.is-phone .central-view .central-aglist-time { width: 72px; }
 body.is-phone .central-view .central-today-time { width: 48px; }
+
+/* ===== 1.5.2 ===== */
+/* o tema não pode forçar quebra por letra */
+.central-view, .central-view * { overflow-wrap: break-word; word-break: normal; }
+.central-view .central-pill, .central-view .central-due, .central-view .central-proj-chip, .central-view .central-badge { flex: 0 0 auto; white-space: nowrap; }
+.central-view .central-pp-itemtext, .central-view .central-pp-rowtitle, .central-view .central-aglist-title, .central-view .central-today-title { min-width: 0; }
+/* linhas clicáveis + botão abrir */
+.central-view .is-openable { cursor: pointer; }
+.central-view .central-open-btn { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; background: transparent; border: none; box-shadow: none; color: var(--text-faint); cursor: pointer; }
+.central-view .central-open-btn:hover { color: var(--interactive-accent); background: transparent; }
+.central-view .central-open-btn svg { width: 14px; height: 14px; }
+body.is-mobile .central-view .central-open-btn { width: 36px; height: 36px; margin: -6px 0; }
+
+/* phone: captura rápida de uma linha só; títulos quebram por palavra; meta desce para a 2ª linha */
+body.is-phone .central-view .central-capture { flex: 0 0 auto; width: 100%; max-width: none; height: 44px; padding: 0 14px; box-sizing: border-box; align-items: center; }
+body.is-phone .central-view .central-capture-input { flex: 1 1 auto; height: 100%; min-height: 0; padding: 0; font-size: 16px; line-height: 1.2; }
+body.is-phone .central-view .central-task, body.is-phone .central-view .central-pp-item { flex-wrap: wrap; }
+body.is-phone .central-view .central-task-title, body.is-phone .central-view .central-project-name, body.is-phone .central-view .central-pp-rowtitle, body.is-phone .central-view .central-aglist-title, body.is-phone .central-view .central-today-title { flex: 1 1 auto; min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; }
+body.is-phone .central-view .central-pp-itemtext { flex: 1 1 0; min-width: 0; }
+body.is-phone .central-view .central-task-meta { flex: 0 0 100%; width: 100%; flex-wrap: wrap; margin-left: 0; padding-left: 38px; }
+body.is-phone .central-view .central-project-top { flex-wrap: wrap; }
+body.is-phone .central-view .central-task-meta .central-open-btn { margin-left: auto; }
