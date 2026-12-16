@@ -137,6 +137,11 @@
 .central-view .central-recent-icon { display: flex; color: var(--text-muted); }
 .central-view .central-recent-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .central-view .central-recent-time { color: var(--text-faint); font-size: var(--font-ui-smaller); flex: none; }
+.central-view .central-resumo-scores { display: flex; gap: 10px; padding: 4px 8px; }
+.central-view .central-resumo-score { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 8px; border-radius: var(--radius-m); background: var(--background-secondary); }
+.central-view .central-resumo-n { font-size: 1.4em; font-weight: 600; }
+.central-view .central-resumo-l { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.central-view .central-resumo-foco { padding: 6px 8px 0; color: var(--text-muted); font-size: var(--font-ui-small); }
 
 /* responsive */
 @container (max-width: 1100px) {

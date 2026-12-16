@@ -9,6 +9,8 @@ const moment = obsidian.moment;
 const TASKS_DIR = 'Tarefas/';
 const PROJECTS_DIR = 'Projetos/';
 const CONCESSOES_DIR = 'Concessoes/';
+const RESUMOS_DIR = 'Resumos/';
+const RESUMOS_BASE = 'Resumos.base';
 // Projeto de onde o usuário veio ao abrir uma página de concessão (vale 60 s, por página).
 let lastProjectContext = null;
 const PRIORITY_RANK = { urgente: 4, alta: 3, normal: 2, baixa: 1 };
@@ -611,7 +613,7 @@ class CentralView extends obsidian.ItemView {
   }
 
   getViewType() { return VIEW_TYPE; }
-  getDisplayText() { return 'Central'; }
+  getDisplayText() { return 'Trabalho'; }
   getIcon() { return 'layout-dashboard'; }
 
   async onOpen() {
@@ -700,6 +702,7 @@ class CentralView extends obsidian.ItemView {
     this.renderTasks(main.createDiv({ cls: 'central-card central-span-8' }), data, today, in7);
     const side = main.createDiv({ cls: 'central-span-4 central-col' });
     this.renderToday(side.createDiv({ cls: 'central-card' }));
+    this.renderResumos(side.createDiv({ cls: 'central-card' }), data);
     this.renderProjects(side.createDiv({ cls: 'central-card' }), data);
 
     const bottom = root.createDiv({ cls: 'central-grid' });
@@ -1062,6 +1065,48 @@ class CentralView extends obsidian.ItemView {
         this.openNote(f, e);
       });
     }
+  }
+
+  // Último resumo diário (Resumos/YYYY-MM-DD.md, type: resumo) + atalho para Resumos.base.
+  renderResumos(card, data) {
+    const app = this.app;
+    const head = card.createDiv({ cls: 'central-card-head' });
+    head.createEl('h2', { text: 'Resumos do dia' });
+    head.createDiv({ cls: 'central-ag-spacer' });
+    const base = app.vault.getAbstractFileByPath(RESUMOS_BASE);
+    if (base instanceof obsidian.TFile) {
+      const see = head.createEl('button', { cls: 'central-small-btn', text: 'Ver todos' });
+      see.addEventListener('click', (e) => this.openNote(base, e));
+    }
+    let last = null;
+    for (const f of data.all) {
+      if (!f.path.startsWith(RESUMOS_DIR)) continue;
+      const fm = (app.metadataCache.getFileCache(f) || {}).frontmatter;
+      if (!fm || String(fm.type == null ? '' : fm.type).trim().toLowerCase() !== 'resumo') continue;
+      const date = normDate(fm.date) || normDate(f.basename) || '';
+      if (!last || date > last.date) last = { file: f, fm, date };
+    }
+    const body = card.createDiv({ cls: 'central-resumo' });
+    if (!last) {
+      body.createDiv({ cls: 'central-empty-text', text: 'Nenhum resumo ainda.' });
+      return;
+    }
+    const row = body.createDiv({ cls: 'central-recent-item' });
+    const ic = row.createSpan({ cls: 'central-recent-icon' });
+    obsidian.setIcon(ic, 'notebook-pen');
+    row.createSpan({ cls: 'central-recent-name', text: last.date ? moment(last.date).format('ddd, DD/MM/YYYY') : last.file.basename });
+    row.addEventListener('click', (e) => this.openNote(last.file, e));
+    const scores = body.createDiv({ cls: 'central-resumo-scores' });
+    const score = (label, v) => {
+      const n = Number(v);
+      const s = scores.createDiv({ cls: 'central-resumo-score' });
+      s.createSpan({ cls: 'central-resumo-n', text: v == null || v === '' || isNaN(n) ? '–' : String(n) });
+      s.createSpan({ cls: 'central-resumo-l', text: label });
+    };
+    score('Produtividade', last.fm.produtividade);
+    score('Eficiência', last.fm.eficiencia);
+    const foco = Array.isArray(last.fm.foco) ? last.fm.foco.join(', ') : last.fm.foco;
+    if (foco) body.createDiv({ cls: 'central-resumo-foco', text: 'Foco: ' + String(foco) });
   }
 }
 
@@ -2290,7 +2335,7 @@ class ProjectPanel extends obsidian.MarkdownRenderChild {
     };
     btn('+ Tarefa', () => new TaskModal(app, plugin, file).open());
     btn('+ Evento', () => plugin.openEventModal({ projectFile: file, date: today }));
-    btn('Abrir na Central', () => plugin.activateView());
+    btn('Abrir no Trabalho', () => plugin.activateView());
 
     // progresso + tiles
     const top = root.createDiv({ cls: 'central-pp-top' });
@@ -2698,7 +2743,7 @@ class TaskPanel extends ProjectPanel {
       const b = foot.createEl('button', { cls: 'central-small-btn', text: 'Abrir projeto' });
       b.addEventListener('click', (e) => plugin.openNote(pf, e));
     }
-    const c = foot.createEl('button', { cls: 'central-small-btn', text: 'Abrir na Central' });
+    const c = foot.createEl('button', { cls: 'central-small-btn', text: 'Abrir no Trabalho' });
     c.addEventListener('click', () => plugin.activateView());
   }
 }
@@ -3179,7 +3224,7 @@ class CentralSettingTab extends obsidian.PluginSettingTab {
     const plugin = this.plugin;
 
     new obsidian.Setting(el)
-      .setName('Abrir Central ao iniciar')
+      .setName('Abrir Trabalho ao iniciar')
       .setDesc('Abre o painel automaticamente quando o Obsidian carregar.')
       .addToggle((t) => t.setValue(plugin.settings.openOnStart).onChange(async (v) => {
         plugin.settings.openOnStart = v;
@@ -4002,8 +4047,8 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
   async onload() {
     await this.loadSettings();
     this.registerView(VIEW_TYPE, (leaf) => new CentralView(leaf, this));
-    this.addRibbonIcon('layout-dashboard', 'Abrir Central', () => this.activateView());
-    this.addCommand({ id: 'open-central', name: 'Abrir Central', callback: () => this.activateView() });
+    this.addRibbonIcon('layout-dashboard', 'Abrir Trabalho', () => this.activateView());
+    this.addCommand({ id: 'open-central', name: 'Abrir Trabalho', callback: () => this.activateView() });
     this.registerView(AGENDA_TYPE, (leaf) => new CentralAgendaView(leaf, this));
     this.syncSoon = obsidian.debounce(() => this.syncCalendars(false), 2000, true);
     this.syncSubs = new Set();
@@ -4763,7 +4808,7 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
   async runSync(manual, opts) {
     const s = this.settings.sync;
     this.vaultSyncLastTick = Date.now();
-    if (!s.enabled) { if (manual) new obsidian.Notice('Ative a sincronização nas configurações da Central.'); return; }
+    if (!s.enabled) { if (manual) new obsidian.Notice('Ative a sincronização nas configurações do Trabalho.'); return; }
     if (!/^https?:\/\//i.test(String(s.url).trim()) || !s.token) {
       this.setSyncStatus({ state: 'error', error: 'Configure a URL e o token.' });
       if (manual) new obsidian.Notice('Sincronização: configure a URL e o token.');

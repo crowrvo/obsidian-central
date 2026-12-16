@@ -5,7 +5,7 @@ Painel central do vault: dashboard com indicadores e atalhos, agenda (com calend
 ## Instalar no celular (BRAT)
 1. Instale o plugin **BRAT** pela loja do Obsidian e ative.
 2. BRAT → *Add Beta plugin* → `crowrvo/obsidian-central`.
-3. Ative **Central** e configure a sincronização (URL do Worker + token).
+3. Ative **Trabalho** e configure a sincronização (URL do Worker + token).
 
 ## Publicar nova versão
 1. Atualize `version` em `manifest.json`.
