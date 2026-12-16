@@ -1538,8 +1538,25 @@ function tagLabel(tag) {
 }
 
 function renderTagChips(meta, tags) {
-  for (const tag of tags || []) meta.createSpan({ cls: 'central-tag-chip' + (tag.startsWith('concessao/') ? ' is-concessao' : ''), text: tagLabel(tag), attr: { title: '#' + tag } });
+  // Muitas concessionárias do mesmo grupo viram um chip só ("Grupo · 5"), para não estourar a linha.
+  const groups = {};
+  const out = [];
+  for (const tag of tags || []) {
+    const parts = tag.split('/');
+    if (parts[0] === 'concessao' && parts.length > 2) {
+      const g = parts.slice(0, 2).join('/');
+      if (!groups[g]) { groups[g] = []; out.push({ group: g }); }
+      groups[g].push(tag);
+    } else out.push({ tag });
+  }
+  for (const o of out) {
+    if (o.tag) { meta.createSpan({ cls: 'central-tag-chip' + (o.tag.startsWith('concessao/') ? ' is-concessao' : ''), text: tagLabel(o.tag), attr: { title: '#' + o.tag } }); continue; }
+    const list = groups[o.group];
+    if (list.length <= 2) { for (const t of list) meta.createSpan({ cls: 'central-tag-chip is-concessao', text: tagLabel(t), attr: { title: '#' + t } }); continue; }
+    meta.createSpan({ cls: 'central-tag-chip is-concessao', text: tagLabel(o.group) + ' · ' + list.length, attr: { title: list.map((t) => tagLabel(t)).join(', ') } });
+  }
 }
+
 
 function makeRowOpenable(row, meta, open) {
   row.addClass('is-openable');

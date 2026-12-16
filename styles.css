@@ -493,3 +493,9 @@ body.is-phone .central-view .central-cc-kv { flex-wrap: wrap; }
 body.is-phone .central-view .central-cc-key { flex: 1 1 100%; }
 body.is-phone .central-view .central-cc-val { flex: 1 1 0; }
 body.is-phone .central-view .central-cc-row.is-nested { padding-left: 20px; }
+
+/* Linhas com tags: título nunca é esmagado; a meta quebra para a linha de baixo quando falta espaço. */
+.central-view .central-task, .central-view .central-pp-item { flex-wrap: wrap; row-gap: 4px; }
+.central-view .central-task-title { flex: 1 1 220px; }
+.central-view .central-pp-itemtext { flex: 1 1 220px; }
+.central-view .central-task-meta { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; max-width: 100%; margin-left: auto; }
