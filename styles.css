@@ -509,3 +509,29 @@ body.is-mobile .central-view .central-cc-field .central-open-btn, body.is-mobile
 /* Clientes do projeto: cabeçalho com botão */
 .central-view .central-cc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .central-view .central-cc-head h2 { margin: 0 !important; }
+
+/* ===== 1.8.0: desempenho e ETA ===== */
+.central-view .central-perf-summary { color: var(--text-muted); font-size: var(--font-ui-small); margin-bottom: 14px; }
+.central-view .central-perf-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+@container (min-width: 900px) { .central-view .central-perf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.central-view .central-perf-cell { min-width: 0; }
+.central-view .central-perf-cell h3 { margin: 0 0 6px; font-size: var(--font-ui-small); font-weight: 600; color: var(--text-muted); }
+.central-view .central-pf-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.central-view .pf-grid { stroke: var(--background-modifier-border); stroke-width: 1; }
+.central-view .pf-axis { fill: var(--text-muted); font-size: 11px; }
+.central-view .pf-val { fill: var(--text-normal); font-size: 11px; font-weight: 600; }
+.central-view .pf-bar-muted { fill: var(--text-faint); opacity: .55; }
+.central-view .pf-bar-accent { fill: var(--interactive-accent); }
+.central-view .pf-line { fill: none; stroke: var(--interactive-accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.central-view .pf-dot { fill: var(--interactive-accent); stroke: var(--background-secondary); stroke-width: 1.5; }
+.central-view .central-pf-legend { display: flex; gap: 14px; margin-bottom: 4px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
+.central-view .pf-key::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 5px; border-radius: 2px; background: var(--interactive-accent); }
+.central-view .pf-key.is-muted::before { background: var(--text-faint); opacity: .55; }
+.central-view .central-project-eta { margin-top: 6px; }
+.central-view .central-eta { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: var(--font-ui-smaller); white-space: nowrap; background: var(--background-modifier-hover); color: var(--text-normal); }
+.central-view .central-eta.is-muted { color: var(--text-muted); }
+.central-view .central-eta.is-done { color: var(--color-green); background: color-mix(in srgb, var(--color-green) 14%, transparent); }
+.central-view .central-eta.is-warn { color: var(--color-orange); background: color-mix(in srgb, var(--color-orange) 14%, transparent); }
+.central-view .central-eta.is-late { color: var(--color-red); background: color-mix(in srgb, var(--color-red) 14%, transparent); }
+.central-view .central-badge.is-maint { background: color-mix(in srgb, var(--color-orange) 18%, transparent); color: var(--color-orange); }
+.central-view .central-pp-prazo { display: inline-flex; align-items: center; gap: 6px; }

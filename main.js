@@ -648,7 +648,7 @@ class CentralView extends obsidian.ItemView {
       if (type === 'task' && f.path.startsWith(TASKS_DIR)) {
         tasks.push(taskFromFile(app, f, fm));
       } else if (type === 'project' && f.path.startsWith(PROJECTS_DIR)) {
-        projects.push({ file: f, name: f.basename, status: normProjectStatus(fm.status), done: 0, total: 0, cache });
+        projects.push({ file: f, name: f.basename, status: normProjectStatus(fm.status), prazo: normDate(fm.prazo) || normDate(fm.due), done: 0, total: 0, cache });
       }
     }
     // progresso dos projetos
@@ -658,7 +658,7 @@ class CentralView extends obsidian.ItemView {
       if (!groups.has(t.projectFile.path)) groups.set(t.projectFile.path, []);
       groups.get(t.projectFile.path).push(t);
     }
-    for (const p of projects) Object.assign(p, taskProgress(groups.get(p.file.path) || []));
+    for (const p of projects) { const g = groups.get(p.file.path) || []; Object.assign(p, taskProgress(g)); p.tasks = g; }
     return { tasks, projects, all };
   }
 
@@ -705,6 +705,7 @@ class CentralView extends obsidian.ItemView {
     const bottom = root.createDiv({ cls: 'central-grid' });
     this.renderHeatmap(bottom.createDiv({ cls: 'central-card central-span-8' }), data);
     this.renderRecent(bottom.createDiv({ cls: 'central-card central-span-4' }), data);
+    this.renderPerformance(root.createDiv({ cls: 'central-card central-perf' }), data);
 
     root.scrollTop = scrollTop;
     if (hadFocus && this.captureEl) this.captureEl.focus();
@@ -950,9 +951,54 @@ class CentralView extends obsidian.ItemView {
       cls: 'central-project-count',
       text: p.total ? p.done + ' de ' + p.total + ' concluídas (' + pct + '%)' : 'Sem tarefas vinculadas',
     });
+    const etaBox = c.createDiv({ cls: 'central-project-eta' });
+    if (!renderEtaChip(etaBox, projectEta(p.tasks || [], moment().format('YYYY-MM-DD'), { status: p.status, prazo: p.prazo }))) etaBox.remove();
     c.addEventListener('click', (e) => {
       this.openNote(p.file, e);
     });
+  }
+
+  renderPerformance(card, data) {
+    const today = moment().format('YYYY-MM-DD');
+    const tasks = data.tasks;
+    const head = card.createDiv({ cls: 'central-card-head' });
+    head.createEl('h2', { text: 'Desempenho' });
+    head.createSpan({ cls: 'central-sub', text: 'últimas 8 semanas' });
+    const wk = weeklyStats(tasks, today, 8);
+    const sm = perfSummary(tasks, today);
+    card.createDiv({
+      cls: 'central-perf-summary',
+      text: 'Ritmo: ' + fmt1(sm.rhythm) + '/semana (média 4 sem) · Lead time médio: ' + (sm.leadAvg == null ? '—' : fmt1(sm.leadAvg) + ' d') +
+        ' · Taxa de conclusão no prazo: ' + (sm.onTimePct == null ? '—' : Math.round(sm.onTimePct) + '%'),
+    });
+    const grid = card.createDiv({ cls: 'central-perf-grid' });
+    const cell = (title) => {
+      const c = grid.createDiv({ cls: 'central-perf-cell' });
+      c.createEl('h3', { text: title });
+      return c;
+    };
+    const labels = wk.map((w) => w.label);
+
+    const a = cell('Concluídas × criadas por semana');
+    const lg = a.createDiv({ cls: 'central-pf-legend' });
+    lg.createSpan({ cls: 'pf-key is-muted', text: 'Criadas' });
+    lg.createSpan({ cls: 'pf-key is-accent', text: 'Concluídas' });
+    perfGroupedBars(a, labels, [
+      { values: wk.map((w) => w.created), cls: 'pf-bar-muted', name: 'criadas' },
+      { values: wk.map((w) => w.done), cls: 'pf-bar-accent', name: 'concluídas' },
+    ], 'Tarefas criadas e concluídas por semana');
+
+    perfLine(cell('Tarefas em aberto'), labels, wk.map((w) => w.open), 'em aberto', 'Tarefas em aberto ao fim de cada semana');
+
+    const c = cell('Concluídas por projeto (30 dias)');
+    const rows = doneByProject(tasks, today, 30, 6);
+    if (rows.length) perfHBars(c, rows, 'Tarefas concluídas por projeto nos últimos 30 dias');
+    else c.createDiv({ cls: 'central-empty-text', text: 'Nenhuma tarefa concluída nos últimos 30 dias.' });
+
+    const d = cell('Tempo médio até concluir');
+    if (wk.some((w) => w.lead != null)) {
+      perfGroupedBars(d, labels, [{ values: wk.map((w) => w.lead), cls: 'pf-bar-accent', name: 'tempo médio', fmt: (v) => fmt1(v) + ' d' }], 'Tempo médio até concluir, por semana');
+    } else d.createDiv({ cls: 'central-empty-text', text: 'Sem tarefas concluídas no período.' });
   }
 
   renderHeatmap(card, data) {
@@ -1595,6 +1641,218 @@ function makeRowOpenable(row, meta, open) {
   b.addEventListener('click', (e) => { e.stopPropagation(); open(e); });
 }
 
+// ---------- desempenho: lógica pura (testável) e gráficos SVG ----------
+function utcMs(s) { const p = String(s).split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2]); }
+function addDaysStr(s, n) { return new Date(utcMs(s) + n * 86400000).toISOString().slice(0, 10); }
+function daysBetween(a, b) { return Math.round((utcMs(b) - utcMs(a)) / 86400000); }
+function isoWeekStart(s) { const dow = new Date(utcMs(s)).getUTCDay(); return addDaysStr(s, -((dow + 6) % 7)); }
+function fmtDMs(s) { return s.slice(8, 10) + '/' + s.slice(5, 7); }
+function fmt1(n) { return (Math.round(n * 10) / 10).toFixed(1).replace('.', ','); }
+
+// Contagens por semana ISO (segunda a domingo), da mais antiga para a atual.
+// created/concluida: 'YYYY-MM-DD'. Em aberto = criada até o fim da semana (ou hoje, na semana atual) e ainda não concluída nesse momento.
+function weeklyStats(tasks, today, weeks) {
+  const n = weeks || 8;
+  const monday = isoWeekStart(today);
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const start = addDaysStr(monday, -7 * i);
+    const end = addDaysStr(start, 6);
+    const cut = end > today ? today : end;
+    let created = 0;
+    let done = 0;
+    let open = 0;
+    let leadSum = 0;
+    let leadN = 0;
+    for (const t of tasks) {
+      const c = t.created || '';
+      if (c && c >= start && c <= end) created++;
+      if (t.done && t.concluida && t.concluida >= start && t.concluida <= end) {
+        done++;
+        if (c) { leadSum += Math.max(0, daysBetween(c, t.concluida)); leadN++; }
+      }
+      if (c && c <= cut && (!t.done || (t.concluida && t.concluida > cut))) open++;
+    }
+    out.push({ start, end, label: fmtDMs(start), created, done, open, lead: leadN ? leadSum / leadN : null });
+  }
+  return out;
+}
+
+// Ritmo (últimas 4 semanas), lead time e conclusão no prazo (concluídas nos últimos 30 dias).
+function perfSummary(tasks, today) {
+  const from28 = addDaysStr(today, -27);
+  const from30 = addDaysStr(today, -29);
+  let n28 = 0;
+  let leadSum = 0;
+  let leadN = 0;
+  let dueN = 0;
+  let onTime = 0;
+  for (const t of tasks) {
+    if (!t.done || !t.concluida || t.concluida > today) continue;
+    if (t.concluida >= from28) n28++;
+    if (t.concluida < from30) continue;
+    if (t.created) { leadSum += Math.max(0, daysBetween(t.created, t.concluida)); leadN++; }
+    if (t.due) { dueN++; if (t.concluida <= t.due) onTime++; }
+  }
+  return { rhythm: n28 / 4, leadAvg: leadN ? leadSum / leadN : null, onTimePct: dueN ? (onTime / dueN) * 100 : null, onTimeN: dueN };
+}
+
+// Concluídas nos últimos `days` dias por projeto: top N + "Outros".
+function doneByProject(tasks, today, days, top) {
+  const from = addDaysStr(today, -((days || 30) - 1));
+  const m = new Map();
+  for (const t of tasks) {
+    if (!t.done || !t.concluida || t.concluida < from || t.concluida > today) continue;
+    const k = t.projectName ? String(t.projectName) : 'Sem projeto';
+    m.set(k, (m.get(k) || 0) + 1);
+  }
+  const rows = Array.from(m, ([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'pt-BR'));
+  const k = top || 6;
+  if (rows.length <= k) return rows;
+  return rows.slice(0, k).concat([{ name: 'Outros', n: rows.slice(k).reduce((s, r) => s + r.n, 0) }]);
+}
+
+// Previsão de conclusão de um projeto: abertas ÷ ritmo das últimas 4 semanas.
+// project = { status, prazo }. Projeto concluído ainda pode ter tarefas (manutenção): ignora o prazo e vira state 'maint'.
+function projectEta(tasks, today, project) {
+  const concluded = !!project && project.status === 'Concluído';
+  const prazo = !concluded && project && project.prazo ? String(project.prazo) : '';
+  const open = tasks.filter((t) => !t.done);
+  const doneAll = tasks.filter((t) => t.done);
+  const from = addDaysStr(today, -27);
+  const velocity = doneAll.filter((t) => t.concluida && t.concluida >= from && t.concluida <= today).length / 4;
+  const imped = open.filter((t) => t.imped).length;
+  const res = { state: 'none', date: '', weeks: 0, velocity, remaining: open.length, imped, lateVsDue: null, lateKind: '', late: false, prazo, concluded };
+  if (!open.length) { if (concluded || doneAll.length) res.state = 'done'; return res; }
+  let weeks = 0;
+  let date = '';
+  let pace = 'nopace';
+  if (velocity > 0) {
+    weeks = open.length / velocity;
+    date = addDaysStr(today, Math.ceil(weeks * 7));
+    pace = weeks < 1 ? 'thisweek' : 'eta';
+  }
+  Object.assign(res, { weeks, date });
+  if (concluded) { res.state = 'maint'; res.pace = pace; return res; }
+  res.state = pace;
+  let latest = '';
+  for (const t of open) if (t.due && t.due > latest) latest = t.due;
+  const limit = prazo || latest;
+  const kind = prazo ? 'project' : 'tasks';
+  if (prazo && prazo < today) Object.assign(res, { late: true, lateVsDue: prazo, lateKind: 'project' }); // prazo vencido com tarefas abertas
+  else if (date && limit && limit < date) Object.assign(res, { late: true, lateVsDue: limit, lateKind: kind });
+  return res;
+}
+
+// Cria os chips de ETA/prazo; devolve true se criou algum.
+function renderEtaChip(parent, eta) {
+  if (!eta) return false;
+  let made = false;
+  const mk = (cls, text, title) => { parent.createSpan({ cls: 'central-eta ' + cls, text, attr: { title } }); made = true; };
+  const lateTitle = () => (eta.lateKind === 'project' ? 'Prazo do projeto: ' : 'Prazo das tarefas: ') + fmtDMs(eta.lateVsDue);
+  const pace = eta.state === 'maint' ? eta.pace : eta.state;
+  const etaText = pace === 'thisweek' ? 'esta semana' : '~' + Math.max(1, Math.round(eta.weeks)) + ' sem';
+  const why = eta.remaining + ' abertas ÷ ' + fmt1(eta.velocity) + ' concluídas/semana (últimas 4 semanas)';
+  if (eta.state === 'done') mk('is-done', eta.concluded ? 'Concluído' : 'Sem tarefas abertas', 'Nenhuma tarefa aberta');
+  else if (eta.state === 'maint') {
+    let text = 'Manutenção · ' + eta.remaining + (eta.remaining === 1 ? ' aberta' : ' abertas');
+    text += pace === 'nopace' ? ' · sem ritmo' : ' · ETA ' + fmtDMs(eta.date);
+    mk(eta.imped ? 'is-warn' : '', text, pace === 'nopace' ? 'Nenhuma tarefa concluída nos últimos 28 dias' : why);
+  } else if (eta.state === 'nopace') {
+    mk(eta.late ? 'is-late' : 'is-muted', 'ETA: sem ritmo', 'Nenhuma tarefa concluída nos últimos 28 dias' + (eta.late ? '. ' + lateTitle() : ''));
+  } else if (eta.state === 'eta' || eta.state === 'thisweek') {
+    let text = 'ETA ' + fmtDMs(eta.date) + ' · ' + etaText;
+    if (eta.imped) text += ' · ' + eta.imped + ' bloq.';
+    mk(eta.late ? 'is-late' : eta.imped ? 'is-warn' : '', text, why + (eta.late ? '. ' + lateTitle() : ''));
+  }
+  if (eta.prazo) mk(eta.late && eta.lateKind === 'project' ? 'is-late' : 'is-muted', 'Prazo ' + fmtDMs(eta.prazo), 'Prazo do projeto');
+  return made;
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function svgEl(parent, tag, attrs, text) {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const k of Object.keys(attrs || {})) e.setAttribute(k, String(attrs[k]));
+  if (text != null) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+}
+function niceMax(v) {
+  const m = Math.max(1, v);
+  const mag = Math.pow(10, Math.floor(Math.log10(m)));
+  for (const f of [1, 2, 5, 10]) if (m <= f * mag) return f * mag;
+  return 10 * mag;
+}
+const PF = { W: 360, H: 200, L: 30, R: 8, T: 18, B: 28 };
+function pfFrame(parent, aria, max) {
+  const svg = svgEl(parent, 'svg', { viewBox: '0 0 ' + PF.W + ' ' + PF.H, class: 'central-pf-svg', role: 'img', 'aria-label': aria });
+  const top = niceMax(max);
+  const steps = top <= 5 ? top : 5;
+  for (let i = 0; i <= steps; i++) {
+    const v = (top * i) / steps;
+    const y = PF.T + (PF.H - PF.T - PF.B) * (1 - i / steps);
+    svgEl(svg, 'line', { x1: PF.L, x2: PF.W - PF.R, y1: y, y2: y, class: 'pf-grid' });
+    svgEl(svg, 'text', { x: PF.L - 4, y: y + 3.5, 'text-anchor': 'end', class: 'pf-axis' }, String(v));
+  }
+  return { svg, top };
+}
+
+// Barras agrupadas por semana. series: [{values, cls, name, fmt?}]; valor null = sem barra.
+function perfGroupedBars(parent, labels, series, aria) {
+  let max = 0;
+  for (const s of series) for (const v of s.values) if (v != null && v > max) max = v;
+  const { svg, top } = pfFrame(parent, aria, max);
+  const slot = (PF.W - PF.L - PF.R) / labels.length;
+  const gw = slot * 0.76;
+  const bw = gw / series.length;
+  const ph = PF.H - PF.T - PF.B;
+  labels.forEach((lab, i) => {
+    const x0 = PF.L + slot * i + (slot - gw) / 2;
+    svgEl(svg, 'text', { x: PF.L + slot * (i + 0.5), y: PF.H - 10, 'text-anchor': 'middle', class: 'pf-axis' }, lab);
+    series.forEach((s, j) => {
+      const v = s.values[i];
+      if (v == null) return;
+      const h = (ph * v) / top;
+      const txt = s.fmt ? s.fmt(v) : String(v);
+      const r = svgEl(svg, 'rect', { x: x0 + bw * j, y: PF.H - PF.B - h, width: Math.max(1, bw - 1.5), height: Math.max(h, 0), rx: 2, class: s.cls });
+      svgEl(r, 'title', {}, 'Semana de ' + lab + ' — ' + s.name + ': ' + txt);
+      if (v > 0) svgEl(svg, 'text', { x: x0 + bw * j + bw / 2, y: PF.H - PF.B - h - 3, 'text-anchor': 'middle', class: 'pf-val' }, txt);
+    });
+  });
+}
+
+function perfLine(parent, labels, values, name, aria) {
+  const { svg, top } = pfFrame(parent, aria, Math.max.apply(null, values.concat([0])));
+  const slot = (PF.W - PF.L - PF.R) / labels.length;
+  const ph = PF.H - PF.T - PF.B;
+  const pts = values.map((v, i) => [PF.L + slot * (i + 0.5), PF.H - PF.B - (ph * v) / top]);
+  svgEl(svg, 'polyline', { points: pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '), class: 'pf-line' });
+  pts.forEach((p, i) => {
+    svgEl(svg, 'text', { x: p[0], y: PF.H - 10, 'text-anchor': 'middle', class: 'pf-axis' }, labels[i]);
+    const c = svgEl(svg, 'circle', { cx: p[0], cy: p[1], r: 4, class: 'pf-dot' });
+    svgEl(c, 'title', {}, 'Semana de ' + labels[i] + ' — ' + name + ': ' + values[i]);
+    svgEl(svg, 'text', { x: p[0], y: p[1] - 8, 'text-anchor': 'middle', class: 'pf-val' }, String(values[i]));
+  });
+}
+
+function perfHBars(parent, rows, aria) {
+  const rowH = 28;
+  const H = rows.length * rowH + 8;
+  const labelW = 116;
+  const svg = svgEl(parent, 'svg', { viewBox: '0 0 ' + PF.W + ' ' + H, class: 'central-pf-svg', role: 'img', 'aria-label': aria });
+  const max = Math.max.apply(null, rows.map((r) => r.n).concat([1]));
+  const barMax = PF.W - labelW - 36;
+  rows.forEach((r, i) => {
+    const y = 4 + i * rowH;
+    const t = svgEl(svg, 'text', { x: 0, y: y + 17, class: 'pf-axis' }, r.name.length > 18 ? r.name.slice(0, 17) + '…' : r.name);
+    svgEl(t, 'title', {}, r.name + ': ' + r.n);
+    const w = Math.max(3, (barMax * r.n) / max);
+    const b = svgEl(svg, 'rect', { x: labelW, y: y + 4, width: w, height: rowH - 10, rx: 3, class: 'pf-bar-accent' });
+    svgEl(b, 'title', {}, r.name + ': ' + r.n + (r.n === 1 ? ' concluída' : ' concluídas'));
+    svgEl(svg, 'text', { x: labelW + w + 5, y: y + 17, class: 'pf-val' }, String(r.n));
+  });
+}
+
 // ---------- concessões: lógica pura (testável) ----------
 function tagIsUnder(tag, base) { return !!tag && !!base && (tag === base || tag.startsWith(base + '/')); }
 
@@ -1778,6 +2036,8 @@ function taskFromFile(app, f, fm) {
     aguardando: isImpedStatus(fm.status) && fm.aguardando != null ? String(fm.aguardando).trim() : '',
     tags: taskTags(fm),
     servidor: fm.servidor != null ? String(fm.servidor).trim() : '',
+    created: normDate(fm.criada) || normDate(fm.created) || moment(f.stat.ctime).format('YYYY-MM-DD'),
+    concluida: normDate(fm.concluida) || (isDoneStatus(fm.status) ? moment(f.stat.mtime).format('YYYY-MM-DD') : ''),
     mtime: f.stat.mtime,
   };
 }
@@ -2004,6 +2264,20 @@ class ProjectPanel extends obsidian.MarkdownRenderChild {
     const created = normDate(fm.created);
     if (created) head.createSpan({ cls: 'central-pp-meta', text: 'Criado em ' + created.split('-').reverse().join('/') });
     head.createSpan({ cls: 'central-pp-meta', text: 'Atualizado ' + moment(file.stat.mtime).fromNow() });
+    const projPrazo = normDate(fm.prazo) || normDate(fm.due);
+    if (status === 'Concluído' && tasks.some((t) => !t.done)) head.createSpan({ cls: 'central-badge is-maint', text: 'Em manutenção', attr: { title: 'Projeto concluído com tarefas em aberto' } });
+    renderEtaChip(head, projectEta(tasks, today, { status, prazo: projPrazo }));
+    const pz = head.createDiv({ cls: 'central-pp-prazo' });
+    pz.createSpan({ cls: 'central-pp-meta', text: 'Prazo' });
+    const pzi = pz.createEl('input', { type: 'date', attr: { 'aria-label': 'Prazo do projeto' } });
+    pzi.value = projPrazo;
+    pzi.addEventListener('change', async () => {
+      const v = pzi.value;
+      if (v && !(+v.slice(0, 4) >= 1900 && +v.slice(0, 4) <= 2100)) { pzi.value = projPrazo; return; }
+      await app.fileManager.processFrontMatter(file, (f) => {
+        if (v) f.prazo = v; else { delete f.prazo; delete f.due; }
+      });
+    });
     const notion = typeof fm.notion === 'string' ? fm.notion.trim() : '';
     if (/^https?:\/\//i.test(notion)) {
       const a = head.createEl('a', { cls: 'central-pp-notion', text: 'Notion', attr: { href: notion, target: '_blank', rel: 'noopener' } });
@@ -4608,5 +4882,5 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
 };
 
 if (typeof module !== 'undefined') {
-  module.exports.__test = { parseICS, resolveTz, zonedToMs, classifyProjectItems, toggleLineInContent, appendActionToContent, applyProjectPanel, applyTaskPanel, applyPanel, escapeBlockMarkers, isTodayFlag, setTaskStatus, taskProgress, normTaskStatus, isImpedStatus, compareTasks, buildTaskContent, tagIsUnder, concessaoParts, concessaoInfer, taskMatchesTag, normServers, normDetalhes, setListItem, removeListItem, serverImpediments, concessaoCounts, buildConcessaoTree, buildConcessaoContent, sameServer, slugify, tagLabel, taskTags, decide, isSyncExcluded, isSafeSyncPath, nfc, pluginCodeId, syncTimeoutMs, buildSyncFs, reconcileIndexed, parseExcludes, conflictName, SyncEngine, sha256Hex, globToRegExp, syncStamp };
+  module.exports.__test = { parseICS, resolveTz, zonedToMs, classifyProjectItems, toggleLineInContent, appendActionToContent, applyProjectPanel, applyTaskPanel, applyPanel, escapeBlockMarkers, isTodayFlag, setTaskStatus, taskProgress, normTaskStatus, isImpedStatus, compareTasks, buildTaskContent, weeklyStats, perfSummary, doneByProject, projectEta, addDaysStr, isoWeekStart, daysBetween, tagIsUnder, concessaoParts, concessaoInfer, taskMatchesTag, normServers, normDetalhes, setListItem, removeListItem, serverImpediments, concessaoCounts, buildConcessaoTree, buildConcessaoContent, sameServer, slugify, tagLabel, taskTags, decide, isSyncExcluded, isSafeSyncPath, nfc, pluginCodeId, syncTimeoutMs, buildSyncFs, reconcileIndexed, parseExcludes, conflictName, SyncEngine, sha256Hex, globToRegExp, syncStamp };
 }
