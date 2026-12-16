@@ -2594,7 +2594,7 @@ class NewConcessaoModal extends obsidian.Modal {
 }
 
 // Escolhe uma página de concessão (type: concessao). Itens extras: "+ Nova concessão" / "Sem concessão".
-class ConcessaoPickModal extends obsidian.FuzzySuggestModal {
+class ConcessaoPickModal extends (obsidian.FuzzySuggestModal || obsidian.Modal) {
   constructor(app, plugin, opts, onPick) {
     super(app);
     if (this.modalEl) this.modalEl.addClass('central-modal');
@@ -2621,7 +2621,7 @@ class ConcessaoPickModal extends obsidian.FuzzySuggestModal {
   onChooseItem(i) { this.picked = true; this.onPick(i.special === 'new' ? 'new' : i.special === 'none' ? null : i); }
 }
 
-class ServerPickModal extends obsidian.FuzzySuggestModal {
+class ServerPickModal extends (obsidian.FuzzySuggestModal || obsidian.Modal) {
   constructor(app, servers, onPick) {
     super(app);
     if (this.modalEl) this.modalEl.addClass('central-modal');
