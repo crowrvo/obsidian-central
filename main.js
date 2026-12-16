@@ -863,6 +863,7 @@ class CentralView extends obsidian.ItemView {
           });
         }
       }
+      renderTagChips(meta, t.tags);
       if (t.imped) meta.createSpan({ cls: 'central-pill central-p-urgente', text: 'Impedimento', attr: { title: t.aguardando ? 'Aguardando: ' + t.aguardando : 'Impedimento' } });
       meta.createSpan({ cls: 'central-pill central-p-' + t.priority, text: PRIORITY_LABEL[t.priority] });
       if (t.due) {
@@ -1513,6 +1514,27 @@ class IcsDetailModal extends obsidian.Modal {
 }
 
 // Linha clicável que abre a nota; ignora checkbox, chip de projeto, links e botões.
+// Tags do frontmatter (lista ou string), sem '#'. Só as de concessão mais específicas: 'concessao/motiva' some quando há 'concessao/motiva/via-sul'.
+function taskTags(fm) {
+  let t = fm && fm.tags;
+  if (t == null) return [];
+  if (!Array.isArray(t)) t = String(t).split(/[,\s]+/);
+  const all = t.map((x) => String(x == null ? '' : x).trim().replace(/^#/, '')).filter(Boolean);
+  return all.filter((x) => !all.some((y) => y !== x && y.startsWith(x + '/')));
+}
+
+function tagLabel(tag) {
+  const parts = tag.split('/');
+  const leaf = parts[parts.length - 1].replace(/-/g, ' ');
+  const nice = leaf.replace(/\b(sp|rj|mg|pr)\b/gi, (m) => m.toUpperCase()).replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+  if (parts[0] === 'concessao' && parts.length > 2) return parts[1].replace(/\b\p{L}/gu, (c) => c.toUpperCase()) + ' · ' + nice;
+  return nice;
+}
+
+function renderTagChips(meta, tags) {
+  for (const tag of tags || []) meta.createSpan({ cls: 'central-tag-chip' + (tag.startsWith('concessao/') ? ' is-concessao' : ''), text: tagLabel(tag), attr: { title: '#' + tag } });
+}
+
 function makeRowOpenable(row, meta, open) {
   row.addClass('is-openable');
   row.addEventListener('click', (e) => {
@@ -1552,6 +1574,7 @@ function taskFromFile(app, f, fm) {
     imped: isImpedStatus(fm.status),
     st: normTaskStatus(fm.status),
     aguardando: isImpedStatus(fm.status) && fm.aguardando != null ? String(fm.aguardando).trim() : '',
+    tags: taskTags(fm),
     mtime: f.stat.mtime,
   };
 }
@@ -1866,6 +1889,7 @@ class ProjectPanel extends obsidian.MarkdownRenderChild {
       a.addEventListener('click', (e) => { e.preventDefault(); this.plugin.openNote(t.file, e); });
       if (t.aguardando) body.createDiv({ cls: 'central-pp-aguardando', text: 'Aguardando: ' + t.aguardando });
       const meta = r.createDiv({ cls: 'central-task-meta' });
+      renderTagChips(meta, t.tags);
       meta.createSpan({ cls: 'central-pill central-p-' + t.priority, text: PRIORITY_LABEL[t.priority] });
       if (t.due && !t.done) {
         const d = meta.createSpan({ cls: 'central-due', text: dueLabel(t.due, today) });

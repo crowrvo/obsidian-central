@@ -471,3 +471,7 @@ body.is-phone .central-view .central-pp-itemtext { flex: 1 1 0; min-width: 0; }
 body.is-phone .central-view .central-task-meta { flex: 0 0 100%; width: 100%; flex-wrap: wrap; margin-left: 0; padding-left: 38px; }
 body.is-phone .central-view .central-project-top { flex-wrap: wrap; }
 body.is-phone .central-view .central-task-meta .central-open-btn { margin-left: auto; }
+
+/* Tags (concessão) nos cards de tarefa */
+.central-tag-chip { flex: 0 0 auto; font-size: 0.75em; line-height: 1.5; padding: 1px 8px; border-radius: 999px; white-space: nowrap; color: var(--text-muted); border: 1px solid var(--background-modifier-border); background: var(--background-secondary); }
+.central-tag-chip.is-concessao { color: var(--text-accent); border-color: color-mix(in srgb, var(--text-accent) 35%, transparent); background: color-mix(in srgb, var(--text-accent) 10%, transparent); }
