@@ -8,6 +8,9 @@ const MONTHS_ABBR = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'se
 const moment = obsidian.moment;
 const TASKS_DIR = 'Tarefas/';
 const PROJECTS_DIR = 'Projetos/';
+const CONCESSOES_DIR = 'Concessoes/';
+// Projeto de onde o usuário veio ao abrir uma página de concessão (vale 60 s, por página).
+let lastProjectContext = null;
 const PRIORITY_RANK = { urgente: 4, alta: 3, normal: 2, baixa: 1 };
 const PRIORITY_LABEL = { urgente: 'Urgente', alta: 'Alta', normal: 'Normal', baixa: 'Baixa' };
 const DONE_WORDS = ['concluída', 'concluida', 'concluído', 'concluido', 'feito', 'done'];
@@ -100,6 +103,9 @@ function buildTaskContent(o) {
   ];
   if (o.aguardando) lines.push('aguardando: ' + JSON.stringify(o.aguardando));
   if (o.concluida) lines.push('concluida: ' + o.concluida);
+  if (o.servidor) lines.push('servidor: ' + JSON.stringify(String(o.servidor)));
+  const tgs = (o.tags || []).map((x) => String(x).trim().replace(/^#/, '')).filter(Boolean);
+  if (tgs.length) lines.push('tags:', ...tgs.map((x) => '  - ' + (/^[\w/-]+$/.test(x) ? x : JSON.stringify(x))));
   // sem H1: o título é o nome do arquivo (inline title). O texto completo só entra se diferir do nome.
   lines.push('cssclasses: [central-task]', '---', '', '```central-task', '```', '');
   if (o.intro && String(o.intro).trim() !== o.name) lines.push(o.intro, '');
@@ -1514,7 +1520,7 @@ class IcsDetailModal extends obsidian.Modal {
 }
 
 // Linha clicável que abre a nota; ignora checkbox, chip de projeto, links e botões.
-// Tags do frontmatter (lista ou string), sem '#'. Só as de concessão mais específicas: 'concessao/motiva' some quando há 'concessao/motiva/via-sul'.
+// Tags do frontmatter (lista ou string), sem '#'. Só as de concessão mais específicas: 'concessao/grupo' some quando há 'concessao/grupo/rodovia-x'.
 function taskTags(fm) {
   let t = fm && fm.tags;
   if (t == null) return [];
@@ -1546,6 +1552,118 @@ function makeRowOpenable(row, meta, open) {
   b.addEventListener('click', (e) => { e.stopPropagation(); open(e); });
 }
 
+// ---------- concessões: lógica pura (testável) ----------
+function tagIsUnder(tag, base) { return !!tag && !!base && (tag === base || tag.startsWith(base + '/')); }
+
+// 'concessao/grupo/rodovia-x' -> ['grupo', 'rodovia-x']; fora de concessao -> [].
+function concessaoParts(tag) {
+  const p = String(tag == null ? '' : tag).replace(/^#/, '').split('/').filter(Boolean);
+  return p[0] === 'concessao' ? p.slice(1) : [];
+}
+
+// Nome da página, grupo e se é página de grupo, inferidos só da tag.
+function concessaoInfer(tag) {
+  const parts = concessaoParts(tag);
+  if (!parts.length) return null;
+  return {
+    name: tagLabel('concessao/' + parts[parts.length - 1]),
+    isGroup: parts.length === 1,
+    groupTag: parts.length > 1 ? 'concessao/' + parts[0] : '',
+    grupo: parts.length > 1 ? tagLabel('concessao/' + parts[0]) : '',
+  };
+}
+
+function taskMatchesTag(t, tag) { return (t.tags || []).some((x) => tagIsUnder(x, tag)); }
+function sameServer(a, b) { return String(a == null ? '' : a).trim().toLowerCase() === String(b == null ? '' : b).trim().toLowerCase(); }
+
+// frontmatter -> [{nome, ip}] (strings simples; aceita string solta como nome)
+function normServers(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const x of v) {
+    let nome = '';
+    let ip = '';
+    if (x && typeof x === 'object') { nome = String(x.nome == null ? '' : x.nome).trim(); ip = String(x.ip == null ? '' : x.ip).trim(); } else if (x != null) nome = String(x).trim();
+    if (nome || ip) out.push({ nome, ip });
+  }
+  return out;
+}
+
+// frontmatter -> [{chave, valor}] (mantém linhas vazias: são linhas em edição)
+function normDetalhes(v) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  for (const x of v) {
+    if (x && typeof x === 'object') out.push({ chave: String(x.chave == null ? '' : x.chave).trim(), valor: String(x.valor == null ? '' : x.valor).trim() });
+  }
+  return out;
+}
+
+function setListItem(list, i, item) {
+  const out = list.slice();
+  if (i >= 0 && i < out.length) out[i] = item; else out.push(item);
+  return out;
+}
+
+function removeListItem(list, i) { return list.filter((_, k) => k !== i); }
+
+// Impedimentos abertos de um servidor: tarefa com `servidor` igual e tag dentro da concessão.
+function serverImpediments(tasks, tag, nome) {
+  return tasks.filter((t) => !t.done && t.imped && t.servidor && sameServer(t.servidor, nome) && taskMatchesTag(t, tag));
+}
+
+function concessaoCounts(tasks, tag) {
+  const m = tasks.filter((t) => taskMatchesTag(t, tag));
+  return { open: m.filter((t) => !t.done).length, imped: m.filter((t) => !t.done && t.imped).length, total: m.length };
+}
+
+// Árvore grupo -> concessões a partir das tarefas (cada tarefa conta uma vez por nó).
+function buildConcessaoTree(tasks) {
+  const groups = new Map();
+  const count = (set) => {
+    let open = 0;
+    let imped = 0;
+    for (const t of set) if (!t.done) { open++; if (t.imped) imped++; }
+    return { open, imped };
+  };
+  for (const t of tasks) {
+    for (const tag of t.tags || []) {
+      const parts = concessaoParts(tag);
+      if (!parts.length) continue;
+      const gtag = 'concessao/' + parts[0];
+      let g = groups.get(gtag);
+      if (!g) { g = { tag: gtag, name: tagLabel(gtag), all: new Set(), own: new Set(), kids: new Map() }; groups.set(gtag, g); }
+      g.all.add(t);
+      if (parts.length === 1) { g.own.add(t); continue; }
+      const ctag = 'concessao/' + parts[0] + '/' + parts[1];
+      let c = g.kids.get(ctag);
+      if (!c) { c = { tag: ctag, name: tagLabel(ctag).split(' · ').pop(), set: new Set() }; g.kids.set(ctag, c); }
+      c.set.add(t);
+    }
+  }
+  const byName = (a, b) => a.name.localeCompare(b.name, 'pt-BR');
+  return Array.from(groups.values()).map((g) => Object.assign({ tag: g.tag, name: g.name, ownCount: g.own.size }, count(g.all), {
+    children: Array.from(g.kids.values()).map((c) => Object.assign({ tag: c.tag, name: c.name }, count(c.set))).sort(byName),
+  })).sort(byName);
+}
+
+function buildConcessaoContent(o) {
+  const q = (s) => JSON.stringify(String(s == null ? '' : s));
+  const lines = ['---', 'type: concessao', 'tag: ' + o.tag];
+  if (o.grupo) lines.push('grupo: ' + q(o.grupo));
+  lines.push('cssclasses: [central-concessao]');
+  const sv = normServers(o.servidores);
+  if (sv.length) { lines.push('servidores:'); for (const s of sv) lines.push('  - nome: ' + q(s.nome), '    ip: ' + q(s.ip)); } else lines.push('servidores: []');
+  const dt = normDetalhes(o.detalhes);
+  if (dt.length) { lines.push('detalhes:'); for (const d of dt) lines.push('  - chave: ' + q(d.chave), '    valor: ' + q(d.valor)); } else lines.push('detalhes: []');
+  lines.push('---', '', '```central-concessao', '```', '', '## Notas', '');
+  return lines.join('\n');
+}
+
+function slugify(s) {
+  return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
 // ---------- projetos: lógica pura (testável) ----------
 const IMPED_RE = /impediment|aguardando|bloque/i;
 const TASK_PREFIX_RE = /^\s*(?:[-*+]|\d+[.)])\s+\[.\]\s?/;
@@ -1575,6 +1693,7 @@ function taskFromFile(app, f, fm) {
     st: normTaskStatus(fm.status),
     aguardando: isImpedStatus(fm.status) && fm.aguardando != null ? String(fm.aguardando).trim() : '',
     tags: taskTags(fm),
+    servidor: fm.servidor != null ? String(fm.servidor).trim() : '',
     mtime: f.stat.mtime,
   };
 }
@@ -1740,7 +1859,7 @@ class ProjectPanel extends obsidian.MarkdownRenderChild {
 
   onload() {
     const app = this.plugin.app;
-    const rel = (f) => f && (f.path === this.sourcePath || f.path.startsWith(TASKS_DIR) || f.path.startsWith(EVENTS_DIR) || f.path.startsWith(PROJECTS_DIR));
+    const rel = (f) => f && (f.path === this.sourcePath || f.path.startsWith(TASKS_DIR) || f.path.startsWith(EVENTS_DIR) || f.path.startsWith(PROJECTS_DIR) || f.path.startsWith(CONCESSOES_DIR));
     // Live Preview: evita que o clique mova o cursor do CM6 para dentro do bloco
     this.registerDomEvent(this.containerEl, 'mousedown', (e) => e.stopPropagation());
     this.registerEvent(app.metadataCache.on('changed', (f) => { if (rel(f)) this.refresh(); }));
@@ -1839,6 +1958,26 @@ class ProjectPanel extends obsidian.MarkdownRenderChild {
       this.renderTaskList(mid.createDiv({ cls: 'central-card central-pp-imped' }), 'Impedimentos', impT.slice().sort((a, b) => compareTasks(a, b, today)), today, { lock: true });
     }
 
+    // clientes (concessões) citados nas tarefas do projeto
+    const tree = buildConcessaoTree(tasks);
+    if (tree.length) {
+      const ccard = root.createDiv({ cls: 'central-card' });
+      ccard.createEl('h2', { text: 'Clientes' });
+      const cbox = ccard.createDiv({ cls: 'central-pp-list' });
+      const crow = (it, nested) => {
+        const r = cbox.createDiv({ cls: 'central-pp-item central-cc-row is-openable' + (nested ? ' is-nested' : '') });
+        r.createDiv({ cls: 'central-pp-itemtext', text: it.name });
+        const cm = r.createDiv({ cls: 'central-task-meta' });
+        cm.createSpan({ cls: 'central-pill central-p-normal', text: it.open + (it.open === 1 ? ' aberta' : ' abertas') });
+        if (it.imped) cm.createSpan({ cls: 'central-pill central-p-urgente', text: it.imped + ' imped.' });
+        r.addEventListener('click', () => plugin.openConcessao(it.tag, file));
+      };
+      for (const g of tree) {
+        crow(g, false);
+        for (const c of g.children) crow(c, true);
+      }
+    }
+
     // concluídas recentemente e agenda
     const bot = root.createDiv({ cls: 'central-pp-cols' });
     const recent = doneT.slice().sort((a, b) => b.mtime - a.mtime);
@@ -1888,6 +2027,7 @@ class ProjectPanel extends obsidian.MarkdownRenderChild {
       const a = body.createEl('a', { cls: 'central-pp-tasktitle', text: t.title });
       a.addEventListener('click', (e) => { e.preventDefault(); this.plugin.openNote(t.file, e); });
       if (t.aguardando) body.createDiv({ cls: 'central-pp-aguardando', text: 'Aguardando: ' + t.aguardando });
+      if (t.servidor) body.createDiv({ cls: 'central-pp-aguardando', text: 'Servidor: ' + t.servidor });
       const meta = r.createDiv({ cls: 'central-task-meta' });
       renderTagChips(meta, t.tags);
       meta.createSpan({ cls: 'central-pill central-p-' + t.priority, text: PRIORITY_LABEL[t.priority] });
@@ -2025,6 +2165,18 @@ class TaskPanel extends ProjectPanel {
       const d = moment().format('YYYY-MM-DD');
       f.today = isTodayFlag(f.today, d) ? false : d;
     }));
+
+    // concessão e servidor da tarefa
+    const ctags = taskTags(fm).filter((x) => x.startsWith('concessao/'));
+    const srv = fm.servidor != null ? String(fm.servidor).trim() : '';
+    if (ctags.length || srv) {
+      const ci = root.createDiv({ cls: 'central-card central-tp-conc' });
+      for (const ct of ctags) {
+        const c = ci.createSpan({ cls: 'central-proj-chip is-link', text: tagLabel(ct), attr: { title: 'Abrir a página da concessão' } });
+        c.addEventListener('click', () => plugin.openConcessao(ct, pf));
+      }
+      if (srv) ci.createSpan({ cls: 'central-pp-aguardando', text: 'Servidor: ' + srv });
+    }
 
     // campos
     const fields = root.createDiv({ cls: 'central-card central-tp-fields' });
@@ -2166,13 +2318,271 @@ class TaskPanel extends ProjectPanel {
   }
 }
 
+// ---------- concessões: painel (code block "central-concessao") ----------
+class ConcessaoPanel extends ProjectPanel {
+  async render() {
+    const plugin = this.plugin;
+    const app = plugin.app;
+    const file = app.vault.getAbstractFileByPath(this.sourcePath);
+    if (!(file instanceof obsidian.TFile)) return;
+    const tok = ++this.token;
+    const fm = (app.metadataCache.getFileCache(file) || {}).frontmatter || {};
+    if (tok !== this.token || this.dead) return;
+    const tag = String(fm.tag == null ? '' : fm.tag).trim().replace(/^#/, '');
+    const info = concessaoInfer(tag);
+    const today = moment().format('YYYY-MM-DD');
+    const root = this.prepareRoot();
+    if (!info) {
+      root.createDiv({ cls: 'central-card' }).createDiv({ cls: 'central-empty-text', text: 'Defina a propriedade "tag" (ex.: concessao/grupo) para ver os dados desta concessão.' });
+      return;
+    }
+    const tasks = plugin.getConcessaoTasks(tag);
+    const servers = normServers(fm.servidores);
+    const detalhes = normDetalhes(fm.detalhes);
+    const counts = concessaoCounts(tasks, tag);
+
+    // contexto: projeto de onde o usuário veio (vale por 60 s e só para esta página)
+    if (this.projFilter === undefined) {
+      const c = lastProjectContext;
+      this.projFilter = c && c.page === file.path && Date.now() - c.at < 60000 ? c.project : '';
+      this.ctxName = c && c.page === file.path ? c.name : '';
+    }
+    const projects = new Map();
+    for (const t of tasks) if (t.projectFile) projects.set(t.projectFile.path, t.projectFile.basename);
+    if (this.projFilter && !projects.has(this.projFilter)) projects.set(this.projFilter, this.ctxName || this.projFilter.split('/').pop().replace(/\.md$/, ''));
+    const filterFile = this.projFilter ? app.vault.getAbstractFileByPath(this.projFilter) : null;
+    const shown = this.projFilter ? tasks.filter((t) => t.projectFile && t.projectFile.path === this.projFilter) : tasks;
+
+    // cabeçalho
+    const head = root.createDiv({ cls: 'central-card central-pp-head' });
+    head.createSpan({ cls: 'central-tag-chip is-concessao', text: tagLabel(tag), attr: { title: '#' + tag } });
+    if (info.groupTag) {
+      const gf = plugin.findConcessaoPage(info.groupTag);
+      const g = head.createSpan({ cls: 'central-proj-chip' + (gf ? ' is-link' : ''), text: info.grupo });
+      if (gf) g.addEventListener('click', (e) => plugin.openNote(gf, e));
+    }
+    head.createSpan({ cls: 'central-pill central-p-normal', text: counts.open + (counts.open === 1 ? ' aberta' : ' abertas') });
+    if (counts.imped) head.createSpan({ cls: 'central-pill central-p-urgente', text: counts.imped + (counts.imped === 1 ? ' impedimento' : ' impedimentos') });
+    head.createDiv({ cls: 'central-ag-spacer' });
+    const hb = head.createEl('button', { cls: 'central-small-btn', text: '+ Tarefa' });
+    hb.addEventListener('click', () => new TaskModal(app, plugin, filterFile instanceof obsidian.TFile ? filterFile : null, { tags: [tag] }).open());
+
+    // detalhes + servidores
+    const cols = root.createDiv({ cls: 'central-pp-cols' });
+    const dcard = cols.createDiv({ cls: 'central-card' });
+    dcard.createEl('h2', { text: 'Detalhes' });
+    const saveD = (arr) => app.fileManager.processFrontMatter(file, (f) => { f.detalhes = arr; });
+    const dbox = dcard.createDiv({ cls: 'central-pp-list' });
+    if (!detalhes.length) dbox.createDiv({ cls: 'central-empty-text', text: 'Nada salvo ainda. Ex.: VPN = FortiClient; Contato = nome.' });
+    detalhes.forEach((d, i) => {
+      const row = dbox.createDiv({ cls: 'central-cc-kv' });
+      const k = row.createEl('input', { type: 'text', cls: 'central-cc-key', attr: { placeholder: 'Chave' } });
+      k.value = d.chave;
+      const v = row.createEl('input', { type: 'text', cls: 'central-cc-val', attr: { placeholder: 'Valor' } });
+      v.value = d.valor;
+      const commit = () => {
+        if (k.value.trim() === d.chave && v.value.trim() === d.valor) return;
+        saveD(setListItem(detalhes, i, { chave: k.value.trim(), valor: v.value.trim() }));
+      };
+      k.addEventListener('change', commit);
+      v.addEventListener('change', commit);
+      const del = row.createEl('button', { cls: 'central-open-btn', attr: { 'aria-label': 'Remover', title: 'Remover' } });
+      obsidian.setIcon(del, 'trash');
+      del.addEventListener('click', () => saveD(removeListItem(detalhes, i)));
+    });
+    const addD = dcard.createEl('button', { cls: 'central-small-btn', text: '+ Detalhe' });
+    addD.addEventListener('click', () => saveD(detalhes.concat([{ chave: '', valor: '' }])));
+
+    const scard = cols.createDiv({ cls: 'central-card' });
+    scard.createEl('h2', { text: 'Servidores' });
+    const sbox = scard.createDiv({ cls: 'central-pp-list' });
+    if (!servers.length) sbox.createDiv({ cls: 'central-empty-text', text: 'Nenhum servidor cadastrado.' });
+    servers.forEach((s, i) => {
+      const imps = serverImpediments(tasks, tag, s.nome);
+      const row = sbox.createDiv({ cls: 'central-cc-server' + (imps.length ? ' has-imped' : '') });
+      const top = row.createDiv({ cls: 'central-cc-server-top' });
+      top.createSpan({ cls: 'central-cc-sname', text: s.nome || '(sem nome)' });
+      if (s.ip) {
+        top.createEl('code', { cls: 'central-cc-ip', text: s.ip });
+        const cp = top.createEl('button', { cls: 'central-open-btn', attr: { 'aria-label': 'Copiar IP', title: 'Copiar IP' } });
+        obsidian.setIcon(cp, 'copy');
+        cp.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(s.ip); new obsidian.Notice('IP copiado.'); } catch (e) { new obsidian.Notice('Não foi possível copiar.'); }
+        });
+      }
+      top.createDiv({ cls: 'central-ag-spacer' });
+      const ed = top.createEl('button', { cls: 'central-open-btn', attr: { 'aria-label': 'Editar', title: 'Editar' } });
+      obsidian.setIcon(ed, 'pencil');
+      ed.addEventListener('click', () => new ServerModal(app, file, i, s).open());
+      const rm = top.createEl('button', { cls: 'central-open-btn', attr: { 'aria-label': 'Remover', title: 'Remover' } });
+      obsidian.setIcon(rm, 'trash');
+      let armed = false;
+      rm.addEventListener('click', () => {
+        if (!armed) { armed = true; rm.addClass('is-armed'); rm.setAttr('title', 'Clique de novo para confirmar'); window.setTimeout(() => { armed = false; rm.removeClass('is-armed'); }, 3000); return; }
+        app.fileManager.processFrontMatter(file, (f) => { f.servidores = removeListItem(normServers(f.servidores), i); });
+      });
+      for (const t of imps) {
+        const line = row.createDiv({ cls: 'central-cc-imp' });
+        line.createSpan({ cls: 'central-pill central-p-urgente', text: 'Impedimento' });
+        const a = line.createEl('a', { cls: 'central-pp-tasktitle', text: t.title });
+        a.addEventListener('click', (e) => { e.preventDefault(); plugin.openNote(t.file, e); });
+        if (t.aguardando) line.createSpan({ cls: 'central-pp-aguardando', text: 'Aguardando: ' + t.aguardando });
+      }
+      const mk = row.createEl('button', { cls: 'central-small-btn', text: 'Marcar impedimento' });
+      mk.addEventListener('click', () => new TaskModal(app, plugin, filterFile instanceof obsidian.TFile ? filterFile : null, {
+        title: 'Impedimento ' + s.nome + ' — ' + file.basename, priority: 'Alta', status: 'Impedimento', tags: [tag], servidor: s.nome,
+      }).open());
+    });
+    const addS = scard.createEl('button', { cls: 'central-small-btn', text: '+ Servidor' });
+    addS.addEventListener('click', () => new ServerModal(app, file, -1, null).open());
+
+    // página de grupo: concessionárias filhas
+    if (info.isGroup) {
+      const kids = new Map();
+      for (const t of tasks) for (const x of t.tags || []) {
+        const p = concessaoParts(x);
+        if (p.length > 1 && tagIsUnder(x, tag)) kids.set('concessao/' + p[0] + '/' + p[1], tagLabel('concessao/' + p[0] + '/' + p[1]).split(' · ').pop());
+      }
+      const pages = plugin.concessaoPages();
+      for (const [ptag] of pages) {
+        const p = concessaoParts(ptag);
+        if (p.length === 2 && tagIsUnder(ptag, tag)) kids.set(ptag, tagLabel(ptag).split(' · ').pop());
+      }
+      const kcard = root.createDiv({ cls: 'central-card' });
+      kcard.createEl('h2', { text: 'Concessionárias' });
+      const kbox = kcard.createDiv({ cls: 'central-pp-list' });
+      if (!kids.size) kbox.createDiv({ cls: 'central-empty-text', text: 'Nenhuma concessionária ainda.' });
+      for (const [ktag, kname] of Array.from(kids).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'))) {
+        const c = concessaoCounts(tasks, ktag);
+        const page = pages.get(ktag);
+        const r = kbox.createDiv({ cls: 'central-pp-item central-cc-row' + (page ? ' is-openable' : '') });
+        r.createDiv({ cls: 'central-pp-itemtext', text: kname });
+        const meta = r.createDiv({ cls: 'central-task-meta' });
+        meta.createSpan({ cls: 'central-pill central-p-normal', text: c.open + (c.open === 1 ? ' aberta' : ' abertas') });
+        if (c.imped) meta.createSpan({ cls: 'central-pill central-p-urgente', text: c.imped + ' imped.' });
+        if (page) r.addEventListener('click', () => plugin.openNote(page));
+        else {
+          const b = meta.createEl('button', { cls: 'central-small-btn', text: 'Criar página' });
+          b.addEventListener('click', () => plugin.openConcessao(ktag, null));
+        }
+      }
+    }
+
+    // tarefas (filtro por projeto)
+    const tcard = root.createDiv({ cls: 'central-card' });
+    tcard.createEl('h2', { text: 'Tarefas' });
+    const chips = tcard.createDiv({ cls: 'central-tabs' });
+    const chip = (label, path) => {
+      const b = chips.createEl('button', { cls: 'central-tab' + ((this.projFilter || '') === path ? ' is-active' : ''), text: label });
+      b.addEventListener('click', () => { this.projFilter = path; this.render(); });
+    };
+    chip('Todos', '');
+    for (const [p, n] of Array.from(projects).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'))) chip(n, p);
+    const sorter = (a, b) => compareTasks(a, b, today);
+    const openT = shown.filter((t) => !t.done && !t.imped).sort(sorter);
+    const impT = shown.filter((t) => !t.done && t.imped).sort(sorter);
+    const doneT = shown.filter((t) => t.done).sort((a, b) => b.mtime - a.mtime);
+    const lists = root.createDiv({ cls: 'central-pp-cols' });
+    this.renderTaskList(lists.createDiv({ cls: 'central-card' }), 'Em aberto', openT, today, { empty: 'Nenhuma tarefa em aberto.', limit: 8, stateKey: 'showAllOpen' });
+    if (impT.length) this.renderTaskList(lists.createDiv({ cls: 'central-card central-pp-imped' }), 'Impedimentos', impT, today, { lock: true });
+    this.renderTaskList(lists.createDiv({ cls: 'central-card' }), 'Concluídas', doneT, today, { empty: 'Nenhuma tarefa concluída.', limit: 5, stateKey: 'showAllDoneC' });
+  }
+}
+
+class ServerModal extends obsidian.Modal {
+  constructor(app, file, index, server) {
+    super(app);
+    if (this.modalEl) this.modalEl.addClass('central-modal');
+    this.file = file;
+    this.index = index;
+    this.data = { nome: server ? server.nome : '', ip: server ? server.ip : '' };
+  }
+
+  onOpen() {
+    const d = this.data;
+    const el = this.contentEl;
+    el.empty();
+    this.titleEl.setText(this.index >= 0 ? 'Editar servidor' : 'Novo servidor');
+    new obsidian.Setting(el).setName('Nome').addText((t) => {
+      t.setValue(d.nome).onChange((v) => { d.nome = v; });
+      t.inputEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) this.save(); });
+      window.setTimeout(() => t.inputEl.focus(), 50);
+    });
+    new obsidian.Setting(el).setName('IP').addText((t) => {
+      t.setValue(d.ip).onChange((v) => { d.ip = v; });
+      t.inputEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) this.save(); });
+    });
+    el.createEl('p', { cls: 'setting-item-description', text: 'Não salve senhas aqui — o vault é sincronizado.' });
+    new obsidian.Setting(el)
+      .addButton((b) => b.setButtonText('Salvar').setCta().onClick(() => this.save()))
+      .addButton((b) => b.setButtonText('Cancelar').onClick(() => this.close()));
+  }
+
+  async save() {
+    if (this.busy) return;
+    const nome = this.data.nome.trim();
+    if (!nome) { new obsidian.Notice('Informe o nome do servidor.'); return; }
+    this.busy = true;
+    try {
+      await this.app.fileManager.processFrontMatter(this.file, (f) => {
+        f.servidores = setListItem(normServers(f.servidores), this.index, { nome, ip: this.data.ip.trim() });
+      });
+      this.close();
+    } catch (e) {
+      new obsidian.Notice('Não foi possível salvar o servidor.');
+    }
+    this.busy = false;
+  }
+
+  onClose() { this.contentEl.empty(); }
+}
+
+class NewConcessaoModal extends obsidian.Modal {
+  constructor(app, plugin) {
+    super(app);
+    if (this.modalEl) this.modalEl.addClass('central-modal');
+    this.plugin = plugin;
+    this.data = { name: '', tag: '' };
+  }
+
+  onOpen() {
+    const d = this.data;
+    const el = this.contentEl;
+    el.empty();
+    this.titleEl.setText('Nova concessão');
+    new obsidian.Setting(el).setName('Nome').addText((t) => {
+      t.setValue(d.name).onChange((v) => { d.name = v; });
+      window.setTimeout(() => t.inputEl.focus(), 50);
+    });
+    new obsidian.Setting(el).setName('Tag').setDesc('Ex.: concessao/grupo/rodovia-x. Vazio = concessao/<nome>.').addText((t) => t.setValue(d.tag).onChange((v) => { d.tag = v; }));
+    new obsidian.Setting(el)
+      .addButton((b) => b.setButtonText('Criar').setCta().onClick(() => this.save()))
+      .addButton((b) => b.setButtonText('Cancelar').onClick(() => this.close()));
+  }
+
+  async save() {
+    if (this.busy) return;
+    const name = sanitizeName(this.data.name);
+    let tag = this.data.tag.trim().replace(/^#/, '');
+    if (!tag) tag = 'concessao/' + slugify(name);
+    if (!name || !/^concessao\/[\w-]+(\/[\w-]+)*$/.test(tag)) { new obsidian.Notice('Informe um nome e uma tag válida (concessao/...).'); return; }
+    this.busy = true;
+    const f = await this.plugin.ensureConcessaoPage(tag, name);
+    this.busy = false;
+    if (f) { this.close(); this.plugin.openNote(f); }
+  }
+
+  onClose() { this.contentEl.empty(); }
+}
+
 class TaskModal extends obsidian.Modal {
-  constructor(app, plugin, projectFile) {
+  constructor(app, plugin, projectFile, pre) {
     super(app);
     if (this.modalEl) this.modalEl.addClass('central-modal');
     this.plugin = plugin;
     this.projectFile = projectFile;
-    this.data = { title: '', priority: 'Normal', due: '', status: 'Pendente', aguardando: '' };
+    this.pre = pre || {};
+    this.data = { title: this.pre.title || '', priority: this.pre.priority || 'Normal', due: '', status: this.pre.status || 'Pendente', aguardando: '' };
   }
 
   onOpen() {
@@ -2215,6 +2625,7 @@ class TaskModal extends obsidian.Modal {
     const ok = await this.plugin.createTaskNote({
       title: d.title, priority: d.priority, due: d.due, status: d.status, aguardando: d.aguardando.trim(),
       project: f ? '[[' + f.path.replace(/\.md$/, '') + '|' + f.basename + ']]' : '',
+      tags: this.pre.tags, servidor: this.pre.servidor,
     });
     this.saving = false;
     if (ok) this.close();
@@ -3115,6 +3526,10 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
     this.registerMarkdownCodeBlockProcessor('central-project', (src, el, ctx) => {
       ctx.addChild(new ProjectPanel(el, this, ctx.sourcePath));
     });
+    this.registerMarkdownCodeBlockProcessor('central-concessao', (src, el, ctx) => {
+      ctx.addChild(new ConcessaoPanel(el, this, ctx.sourcePath));
+    });
+    this.addCommand({ id: 'new-concessao', name: 'Nova concessão', callback: () => new NewConcessaoModal(this.app, this).open() });
     this.registerMarkdownCodeBlockProcessor('central-task', (src, el, ctx) => {
       ctx.addChild(new TaskPanel(el, this, ctx.sourcePath));
     });
@@ -3522,6 +3937,62 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
     return out;
   }
 
+  // ----- concessões -----
+  getConcessaoTasks(tag) {
+    const out = [];
+    for (const f of this.app.vault.getMarkdownFiles()) {
+      if (!f.path.startsWith(TASKS_DIR)) continue;
+      const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+      if (!fm || String(fm.type == null ? '' : fm.type).trim().toLowerCase() !== 'task') continue;
+      const t = taskFromFile(this.app, f, fm);
+      if (taskMatchesTag(t, tag)) out.push(t);
+    }
+    return out;
+  }
+
+  // tag -> arquivo das páginas em Concessoes/
+  concessaoPages() {
+    const map = new Map();
+    for (const f of this.app.vault.getMarkdownFiles()) {
+      if (!f.path.startsWith(CONCESSOES_DIR)) continue;
+      const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+      if (!fm || String(fm.type == null ? '' : fm.type).trim().toLowerCase() !== 'concessao') continue;
+      const tag = String(fm.tag == null ? '' : fm.tag).trim().replace(/^#/, '');
+      if (tag && !map.has(tag)) map.set(tag, f);
+    }
+    return map;
+  }
+
+  findConcessaoPage(tag) { return this.concessaoPages().get(tag) || null; }
+
+  async ensureConcessaoPage(tag, nameOverride) {
+    const found = this.findConcessaoPage(tag);
+    if (found) return found;
+    const info = concessaoInfer(tag);
+    if (!info) { new obsidian.Notice('Tag de concessão inválida.'); return null; }
+    const vault = this.app.vault;
+    const name = sanitizeName(nameOverride || info.name).slice(0, 120).trim();
+    if (!name) return null;
+    try {
+      const dir = CONCESSOES_DIR.slice(0, -1);
+      if (!vault.getAbstractFileByPath(dir)) await vault.createFolder(dir);
+      const path = CONCESSOES_DIR + name + '.md';
+      const ex = vault.getAbstractFileByPath(path);
+      if (ex instanceof obsidian.TFile) return ex; // criada há instantes (cache ainda sem frontmatter)
+      return await vault.create(path, buildConcessaoContent({ tag, grupo: info.grupo }));
+    } catch (e) {
+      new obsidian.Notice('Erro ao criar a página da concessão: ' + (e && e.message ? e.message : e));
+      return null;
+    }
+  }
+
+  async openConcessao(tag, projectFile) {
+    const f = await this.ensureConcessaoPage(tag);
+    if (!f) return;
+    lastProjectContext = projectFile ? { page: f.path, project: projectFile.path, name: projectFile.basename, at: Date.now() } : null;
+    this.openNote(f);
+  }
+
   async toggleProjectItem(file, line, expectedRaw) {
     let ok = false;
     await this.app.vault.process(file, (content) => {
@@ -3574,6 +4045,8 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
         project: d.project,
         created: moment().format('YYYY-MM-DD'),
         aguardando: status === 'Impedimento' ? String(d.aguardando || '').trim() : '',
+        tags: d.tags,
+        servidor: d.servidor,
         name: path.slice(TASKS_DIR.length, -3),
       });
       await vault.create(path, content);
@@ -3880,5 +4353,5 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
 };
 
 if (typeof module !== 'undefined') {
-  module.exports.__test = { parseICS, resolveTz, zonedToMs, classifyProjectItems, toggleLineInContent, appendActionToContent, applyProjectPanel, applyTaskPanel, applyPanel, escapeBlockMarkers, isTodayFlag, setTaskStatus, taskProgress, normTaskStatus, isImpedStatus, compareTasks, buildTaskContent, decide, isSyncExcluded, isSafeSyncPath, nfc, pluginCodeId, syncTimeoutMs, buildSyncFs, reconcileIndexed, parseExcludes, conflictName, SyncEngine, sha256Hex, globToRegExp, syncStamp };
+  module.exports.__test = { parseICS, resolveTz, zonedToMs, classifyProjectItems, toggleLineInContent, appendActionToContent, applyProjectPanel, applyTaskPanel, applyPanel, escapeBlockMarkers, isTodayFlag, setTaskStatus, taskProgress, normTaskStatus, isImpedStatus, compareTasks, buildTaskContent, tagIsUnder, concessaoParts, concessaoInfer, taskMatchesTag, normServers, normDetalhes, setListItem, removeListItem, serverImpediments, concessaoCounts, buildConcessaoTree, buildConcessaoContent, sameServer, slugify, tagLabel, taskTags, decide, isSyncExcluded, isSafeSyncPath, nfc, pluginCodeId, syncTimeoutMs, buildSyncFs, reconcileIndexed, parseExcludes, conflictName, SyncEngine, sha256Hex, globToRegExp, syncStamp };
 }

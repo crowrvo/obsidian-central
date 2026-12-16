@@ -298,21 +298,21 @@
 }
 
 /* ===== página de projeto (cssclasses: central-project) ===== */
-.markdown-preview-view:is(.central-project, .central-task), .markdown-source-view:is(.central-project, .central-task) {
+.markdown-preview-view:is(.central-project, .central-task, .central-concessao), .markdown-source-view:is(.central-project, .central-task, .central-concessao) {
   --checkbox-radius: 50%;
   --checklist-done-decoration: line-through;
   --checklist-done-color: var(--text-faint);
 }
-.markdown-preview-view:is(.central-project, .central-task) .metadata-container, .markdown-source-view:is(.central-project, .central-task) .metadata-container { display: none; }
-.markdown-preview-view:is(.central-project, .central-task) h1, .markdown-source-view:is(.central-project, .central-task) .HyperMD-header-1 { font-size: 2.2em; letter-spacing: -0.02em; line-height: 1.15; }
-.markdown-preview-view:is(.central-project, .central-task) .el-h1 + .el-p > p, .markdown-preview-view:is(.central-project, .central-task) .el-h1 + .el-pre + .el-p > p { color: var(--text-muted); font-size: 1.1em; }
-.markdown-preview-view:is(.central-project, .central-task) h2, .markdown-source-view:is(.central-project, .central-task) .HyperMD-header-2 { font-size: .85em; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); padding-bottom: 6px; margin-top: 1.8em; border-bottom: 1px solid var(--background-modifier-border); }
-.markdown-preview-view:is(.central-project, .central-task) ul > li.task-list-item, .markdown-source-view:is(.central-project, .central-task) .HyperMD-task-line { padding-top: 2px; padding-bottom: 2px; }
-.markdown-preview-view:is(.central-project, .central-task) li.task-list-item.is-checked { font-size: .92em; line-height: 1.35; color: var(--text-faint); }
-.markdown-source-view:is(.central-project, .central-task) .HyperMD-task-line[data-task="x"], .markdown-source-view:is(.central-project, .central-task) .HyperMD-task-line[data-task="X"] { font-size: .92em; line-height: 1.35; color: var(--text-faint); }
-.markdown-preview-view:is(.central-project, .central-task) ul ul, .markdown-preview-view:is(.central-project, .central-task) ol ul { color: var(--text-muted); font-size: .94em; }
-.markdown-source-view:is(.central-project, .central-task) .HyperMD-list-line-2, .markdown-source-view:is(.central-project, .central-task) .HyperMD-list-line-3 { color: var(--text-muted); font-size: .94em; }
-.markdown-preview-view:is(.central-project, .central-task) :not(pre) > code, .markdown-source-view:is(.central-project, .central-task) .cm-inline-code { background: var(--background-modifier-hover); border-radius: 6px; padding: 1px 6px; font-size: .88em; }
+.markdown-preview-view:is(.central-project, .central-task, .central-concessao) .metadata-container, .markdown-source-view:is(.central-project, .central-task, .central-concessao) .metadata-container { display: none; }
+.markdown-preview-view:is(.central-project, .central-task, .central-concessao) h1, .markdown-source-view:is(.central-project, .central-task, .central-concessao) .HyperMD-header-1 { font-size: 2.2em; letter-spacing: -0.02em; line-height: 1.15; }
+.markdown-preview-view:is(.central-project, .central-task, .central-concessao) .el-h1 + .el-p > p, .markdown-preview-view:is(.central-project, .central-task, .central-concessao) .el-h1 + .el-pre + .el-p > p { color: var(--text-muted); font-size: 1.1em; }
+.markdown-preview-view:is(.central-project, .central-task, .central-concessao) h2, .markdown-source-view:is(.central-project, .central-task, .central-concessao) .HyperMD-header-2 { font-size: .85em; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); padding-bottom: 6px; margin-top: 1.8em; border-bottom: 1px solid var(--background-modifier-border); }
+.markdown-preview-view:is(.central-project, .central-task, .central-concessao) ul > li.task-list-item, .markdown-source-view:is(.central-project, .central-task, .central-concessao) .HyperMD-task-line { padding-top: 2px; padding-bottom: 2px; }
+.markdown-preview-view:is(.central-project, .central-task, .central-concessao) li.task-list-item.is-checked { font-size: .92em; line-height: 1.35; color: var(--text-faint); }
+.markdown-source-view:is(.central-project, .central-task, .central-concessao) .HyperMD-task-line[data-task="x"], .markdown-source-view:is(.central-project, .central-task, .central-concessao) .HyperMD-task-line[data-task="X"] { font-size: .92em; line-height: 1.35; color: var(--text-faint); }
+.markdown-preview-view:is(.central-project, .central-task, .central-concessao) ul ul, .markdown-preview-view:is(.central-project, .central-task, .central-concessao) ol ul { color: var(--text-muted); font-size: .94em; }
+.markdown-source-view:is(.central-project, .central-task, .central-concessao) .HyperMD-list-line-2, .markdown-source-view:is(.central-project, .central-task, .central-concessao) .HyperMD-list-line-3 { color: var(--text-muted); font-size: .94em; }
+.markdown-preview-view:is(.central-project, .central-task, .central-concessao) :not(pre) > code, .markdown-source-view:is(.central-project, .central-task, .central-concessao) .cm-inline-code { background: var(--background-modifier-hover); border-radius: 6px; padding: 1px 6px; font-size: .88em; }
 
 .central-view .central-pp-item.is-busy { opacity: .5; pointer-events: none; }
 
@@ -353,12 +353,12 @@
 .central-view.central-pp .central-pp-head .central-tp-star { display: inline-flex; align-items: center; }
 
 /* C: esconde Propriedades quando a nota tem o painel (além da cssclass) */
-:is(.markdown-source-view, .markdown-preview-view):has(.central-pp, .block-language-central-task, .block-language-central-project) .metadata-container { display: none; }
+:is(.markdown-source-view, .markdown-preview-view):has(.central-pp, .block-language-central-task, .block-language-central-project, .block-language-central-concessao) .metadata-container { display: none; }
 
 /* D: painel colado ao título */
-:is(.markdown-source-view, .markdown-preview-view):is(.central-project, .central-task) .inline-title { margin-bottom: .3em; }
-:is(.markdown-source-view, .markdown-preview-view):is(.central-project, .central-task) :is(h1, .HyperMD-header-1) { margin-bottom: .2em; }
-.markdown-preview-view:is(.central-project, .central-task) .el-pre:has(.central-pp), .cm-embed-block:has(.central-pp) { margin-top: 4px; }
+:is(.markdown-source-view, .markdown-preview-view):is(.central-project, .central-task, .central-concessao) .inline-title { margin-bottom: .3em; }
+:is(.markdown-source-view, .markdown-preview-view):is(.central-project, .central-task, .central-concessao) :is(h1, .HyperMD-header-1) { margin-bottom: .2em; }
+.markdown-preview-view:is(.central-project, .central-task, .central-concessao) .el-pre:has(.central-pp), .cm-embed-block:has(.central-pp) { margin-top: 4px; }
 .central-view.central-pp { margin-top: 4px; }
 .cm-embed-block:has(.central-pp) .edit-block-button { display: none; }
 
@@ -379,7 +379,7 @@
 .central-view .central-pp-item .central-task-meta { margin-left: auto; }
 
 /* sem H1 no corpo: o parágrafo logo após o painel vira subtítulo */
-.markdown-preview-view:is(.central-project, .central-task) .el-pre:has(.central-pp) + .el-p > p { color: var(--text-muted); font-size: 1.1em; }
+.markdown-preview-view:is(.central-project, .central-task, .central-concessao) .el-pre:has(.central-pp) + .el-p > p { color: var(--text-muted); font-size: 1.1em; }
 
 /* sincronização */
 .central-view .central-sync-badge { margin-top: 6px; padding: 2px 10px; font-size: var(--font-ui-smaller); border-radius: 999px; border: 1px solid var(--background-modifier-border); background: var(--background-secondary); color: var(--text-muted); cursor: pointer; box-shadow: none; height: auto; }
@@ -475,3 +475,21 @@ body.is-phone .central-view .central-task-meta .central-open-btn { margin-left: 
 /* Tags (concessão) nos cards de tarefa */
 .central-tag-chip { flex: 0 0 auto; font-size: 0.75em; line-height: 1.5; padding: 1px 8px; border-radius: 999px; white-space: nowrap; color: var(--text-muted); border: 1px solid var(--background-modifier-border); background: var(--background-secondary); }
 .central-tag-chip.is-concessao { color: var(--text-accent); border-color: color-mix(in srgb, var(--text-accent) 35%, transparent); background: color-mix(in srgb, var(--text-accent) 10%, transparent); }
+
+/* ===== 1.6.0: concessões ===== */
+.central-view .central-cc-kv { display: flex; align-items: center; gap: 8px; }
+.central-view .central-cc-key { flex: 0 0 34%; min-width: 0; }
+.central-view .central-cc-val { flex: 1 1 auto; min-width: 0; }
+.central-view .central-cc-server { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); }
+.central-view .central-cc-server.has-imped { border-color: var(--color-red); background: color-mix(in srgb, var(--color-red) 6%, var(--background-primary)); }
+.central-view .central-cc-server-top { display: flex; align-items: center; gap: 8px; width: 100%; flex-wrap: wrap; }
+.central-view .central-cc-sname { font-weight: 600; min-width: 0; }
+.central-view .central-cc-ip { font-family: var(--font-monospace); font-size: var(--font-ui-small); }
+.central-view .central-cc-imp { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.central-view .central-open-btn.is-armed { color: var(--color-red); }
+.central-view .central-cc-row.is-nested { padding-left: 28px; }
+.central-view .central-tp-conc { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 16px; }
+body.is-phone .central-view .central-cc-kv { flex-wrap: wrap; }
+body.is-phone .central-view .central-cc-key { flex: 1 1 100%; }
+body.is-phone .central-view .central-cc-val { flex: 1 1 0; }
+body.is-phone .central-view .central-cc-row.is-nested { padding-left: 20px; }
