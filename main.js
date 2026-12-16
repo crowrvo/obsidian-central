@@ -178,6 +178,31 @@ function greeting() {
 
 // ---------- agenda: helpers ----------
 // Notas abrem em modo leitura (preview); outros tipos (ex.: .base) abrem normalmente.
+// Notas do vault sem a pasta de templates (Templates/ e a pasta configurada no plugin Templates/Templater/QuickAdd):
+// modelos têm type: project/task/concessao no frontmatter e não podem aparecer em listas, KPIs e seletores.
+function templateFolders(app) {
+  const out = new Set(['Templates']);
+  try {
+    const core = app.internalPlugins && app.internalPlugins.getPluginById && app.internalPlugins.getPluginById('templates');
+    const f = core && core.instance && core.instance.options && core.instance.options.folder;
+    if (f) out.add(String(f).replace(/^\/+|\/+$/g, ''));
+  } catch (e) { /* sem plugin de templates */ }
+  try {
+    const tp = app.plugins && app.plugins.plugins && app.plugins.plugins['templater-obsidian'];
+    const f = tp && tp.settings && tp.settings.templates_folder;
+    if (f) out.add(String(f).replace(/^\/+|\/+$/g, ''));
+  } catch (e) { /* sem Templater */ }
+  out.delete('');
+  return [...out];
+}
+function isTemplatePath(app, path) {
+  return templateFolders(app).some((d) => path === d || path.startsWith(d + '/'));
+}
+function vaultNotes(app) {
+  const dirs = templateFolders(app);
+  return app.vault.getMarkdownFiles().filter((f) => !dirs.some((d) => f.path.startsWith(d + '/')));
+}
+
 function readingState(file) {
   return file && file.extension === 'md' ? { active: true, state: { mode: 'preview' } } : { active: true };
 }
@@ -614,7 +639,7 @@ class CentralView extends obsidian.ItemView {
     const tasks = [];
     const projects = [];
     const all = [];
-    for (const f of app.vault.getMarkdownFiles()) {
+    for (const f of vaultNotes(app)) {
       all.push(f);
       const cache = app.metadataCache.getFileCache(f);
       const fm = cache && cache.frontmatter;
@@ -1436,7 +1461,7 @@ class EventModal extends obsidian.Modal {
       .setValue(d.kind).onChange((v) => { d.kind = v; }));
     new obsidian.Setting(el).setName('Local').addText((t) => t.setValue(d.location).onChange((v) => { d.location = v; }));
 
-    const projects = this.app.vault.getMarkdownFiles().filter((f) => {
+    const projects = vaultNotes(this.app).filter((f) => {
       if (!f.path.startsWith(PROJECTS_DIR)) return false;
       const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
       return fm && String(fm.type || '').toLowerCase() === 'project';
@@ -2241,7 +2266,7 @@ class TaskPanel extends ProjectPanel {
     }
 
     const fProj = field('Projeto');
-    const projects = app.vault.getMarkdownFiles().filter((f) => {
+    const projects = vaultNotes(app).filter((f) => {
       if (!f.path.startsWith(PROJECTS_DIR)) return false;
       const pfm = app.metadataCache.getFileCache(f)?.frontmatter;
       return pfm && String(pfm.type || '').toLowerCase() === 'project';
@@ -2605,7 +2630,7 @@ class ConcessaoPickModal extends (obsidian.FuzzySuggestModal || obsidian.Modal) 
     this.setPlaceholder(this.opts.placeholder || 'Concessão…');
   }
   getItems() {
-    const list = this.app.vault.getMarkdownFiles().map((file) => {
+    const list = vaultNotes(this.app).map((file) => {
       const fm = (this.app.metadataCache.getFileCache(file) || {}).frontmatter;
       if (!fm || fm.type !== 'concessao') return null;
       const tag = String(fm.tag || '').replace(/^#/, '');
@@ -2671,7 +2696,7 @@ class TaskModal extends obsidian.Modal {
       t.setValue(d.due).onChange((v) => { d.due = v; });
     });
     if (this.pre.pickProject) {
-      const projs = this.app.vault.getMarkdownFiles().filter((f) => {
+      const projs = vaultNotes(this.app).filter((f) => {
         const fm = (this.app.metadataCache.getFileCache(f) || {}).frontmatter;
         return fm && fm.type === 'project';
       }).sort((a, b) => a.basename.localeCompare(b.basename));
@@ -3785,7 +3810,7 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
     const items = [];
     const app = this.app;
     if (!hidden.vault || !hidden.tasks) {
-      for (const f of app.vault.getMarkdownFiles()) {
+      for (const f of vaultNotes(app)) {
         const isEv = f.path.startsWith(EVENTS_DIR);
         const isTask = f.path.startsWith(TASKS_DIR);
         if (!isEv && !isTask) continue;
@@ -4017,7 +4042,7 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
   // ----- projetos -----
   getLinkedTasks(file) {
     const out = [];
-    for (const f of this.app.vault.getMarkdownFiles()) {
+    for (const f of vaultNotes(this.app)) {
       if (!f.path.startsWith(TASKS_DIR)) continue;
       const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
       if (!fm || String(fm.type == null ? '' : fm.type).trim().toLowerCase() !== 'task') continue;
@@ -4030,7 +4055,7 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
   // ----- concessões -----
   getConcessaoTasks(tag) {
     const out = [];
-    for (const f of this.app.vault.getMarkdownFiles()) {
+    for (const f of vaultNotes(this.app)) {
       if (!f.path.startsWith(TASKS_DIR)) continue;
       const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
       if (!fm || String(fm.type == null ? '' : fm.type).trim().toLowerCase() !== 'task') continue;
@@ -4043,7 +4068,7 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
   // tag -> arquivo das páginas em Concessoes/
   concessaoPages() {
     const map = new Map();
-    for (const f of this.app.vault.getMarkdownFiles()) {
+    for (const f of vaultNotes(this.app)) {
       if (!f.path.startsWith(CONCESSOES_DIR)) continue;
       const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
       if (!fm || String(fm.type == null ? '' : fm.type).trim().toLowerCase() !== 'concessao') continue;
