@@ -20,11 +20,11 @@ const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'jul
 const DEFAULT_SHORTCUTS = [
   { label: 'Nova tarefa', icon: 'plus', type: 'command', target: 'name:QuickAdd: Nova tarefa' },
   { label: 'Novo projeto', icon: 'folder-plus', type: 'command', target: 'name:QuickAdd: Novo projeto' },
-  { label: 'Nota diária', icon: 'calendar', type: 'command', target: 'daily-notes' },
   { label: 'Abrir Tarefas', icon: 'list-checks', type: 'file', target: 'Tarefas.base' },
   { label: 'Abrir Projetos', icon: 'folder-kanban', type: 'file', target: 'Projetos.base' },
   { label: 'Buscar', icon: 'search', type: 'command', target: 'global-search:open' },
-  { label: 'Grafo', icon: 'network', type: 'command', target: 'graph:open' },
+  { label: 'Concessões', icon: 'building-2', type: 'command', target: 'central:open-concessao' },
+  { label: 'Registrar impedimento', icon: 'octagon-alert', type: 'command', target: 'central:new-impedimento' },
   { label: 'Paleta de comandos', icon: 'terminal', type: 'command', target: 'command-palette:open' },
   { label: 'Novo evento', icon: 'calendar-plus', type: 'command', target: 'central:new-event' },
   { label: 'Agenda', icon: 'calendar-days', type: 'command', target: 'central:open-agenda' },
@@ -37,6 +37,7 @@ const DEFAULT_SETTINGS = {
   workEnd: 22,
   defaultView: 'month',
   agendaShortcutsAdded: false,
+  concessaoShortcutsAdded: false,
   shortcuts: DEFAULT_SHORTCUTS.map((s) => Object.assign({}, s)),
 };
 
@@ -2592,6 +2593,47 @@ class NewConcessaoModal extends obsidian.Modal {
   onClose() { this.contentEl.empty(); }
 }
 
+// Escolhe uma página de concessão (type: concessao). Itens extras: "+ Nova concessão" / "Sem concessão".
+class ConcessaoPickModal extends obsidian.FuzzySuggestModal {
+  constructor(app, plugin, opts, onPick) {
+    super(app);
+    if (this.modalEl) this.modalEl.addClass('central-modal');
+    this.plugin = plugin;
+    this.opts = opts || {};
+    this.onPick = onPick;
+    this.picked = false;
+    this.setPlaceholder(this.opts.placeholder || 'Concessão…');
+  }
+  getItems() {
+    const list = this.app.vault.getMarkdownFiles().map((file) => {
+      const fm = (this.app.metadataCache.getFileCache(file) || {}).frontmatter;
+      if (!fm || fm.type !== 'concessao') return null;
+      const tag = String(fm.tag || '').replace(/^#/, '');
+      const grupo = fm.grupo ? String(fm.grupo) : '';
+      const label = grupo && grupo !== file.basename ? grupo + ' · ' + file.basename : file.basename;
+      return { file, tag, label, servidores: Array.isArray(fm.servidores) ? fm.servidores.filter((x) => x && x.nome) : [] };
+    }).filter(Boolean).sort((a, b) => a.label.localeCompare(b.label));
+    if (this.opts.allowNew) list.push({ special: 'new', label: '+ Nova concessão' });
+    if (this.opts.allowNone) list.unshift({ special: 'none', label: '(sem concessão)' });
+    return list;
+  }
+  getItemText(i) { return i.label; }
+  onChooseItem(i) { this.picked = true; this.onPick(i.special === 'new' ? 'new' : i.special === 'none' ? null : i); }
+}
+
+class ServerPickModal extends obsidian.FuzzySuggestModal {
+  constructor(app, servers, onPick) {
+    super(app);
+    if (this.modalEl) this.modalEl.addClass('central-modal');
+    this.servers = servers;
+    this.onPick = onPick;
+    this.setPlaceholder('Servidor (opcional)…');
+  }
+  getItems() { return [{ none: true, label: '(sem servidor)' }].concat(this.servers.map((s) => ({ s, label: s.nome + (s.ip ? '  ' + s.ip : '') }))); }
+  getItemText(i) { return i.label; }
+  onChooseItem(i) { this.onPick(i.none ? null : i.s); }
+}
+
 class TaskModal extends obsidian.Modal {
   constructor(app, plugin, projectFile, pre) {
     super(app);
@@ -2628,6 +2670,20 @@ class TaskModal extends obsidian.Modal {
       t.inputEl.type = 'date';
       t.setValue(d.due).onChange((v) => { d.due = v; });
     });
+    if (this.pre.pickProject) {
+      const projs = this.app.vault.getMarkdownFiles().filter((f) => {
+        const fm = (this.app.metadataCache.getFileCache(f) || {}).frontmatter;
+        return fm && fm.type === 'project';
+      }).sort((a, b) => a.basename.localeCompare(b.basename));
+      new obsidian.Setting(el).setName('Projeto').addDropdown((dd) => {
+        dd.addOption('', '(sem projeto)');
+        for (const f of projs) dd.addOption(f.path, f.basename);
+        dd.setValue(this.projectFile ? this.projectFile.path : '').onChange((v) => {
+          const f = v ? this.app.vault.getAbstractFileByPath(v) : null;
+          this.projectFile = f instanceof obsidian.TFile ? f : null;
+        });
+      });
+    }
     new obsidian.Setting(el)
       .addButton((b) => b.setButtonText('Criar').setCta().onClick(() => this.save()))
       .addButton((b) => b.setButtonText('Cancelar').onClick(() => this.close()));
@@ -3547,6 +3603,10 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
       ctx.addChild(new ConcessaoPanel(el, this, ctx.sourcePath));
     });
     this.addCommand({ id: 'new-concessao', name: 'Nova concessão', callback: () => new NewConcessaoModal(this.app, this).open() });
+    this.addCommand({ id: 'open-concessao', name: 'Abrir concessão', callback: () => new ConcessaoPickModal(this.app, this, { allowNew: true }, (c) => {
+      if (c === 'new') new NewConcessaoModal(this.app, this).open(); else if (c) this.openNote(c.file);
+    }).open() });
+    this.addCommand({ id: 'new-impedimento', name: 'Registrar impedimento', callback: () => this.registerImpedimento() });
     this.registerMarkdownCodeBlockProcessor('central-task', (src, el, ctx) => {
       ctx.addChild(new TaskPanel(el, this, ctx.sourcePath));
     });
@@ -3604,6 +3664,19 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
       if (!has('central:new-event')) this.settings.shortcuts.push({ label: 'Novo evento', icon: 'calendar-plus', type: 'command', target: 'central:new-event' });
       if (!has('central:open-agenda')) this.settings.shortcuts.push({ label: 'Agenda', icon: 'calendar-days', type: 'command', target: 'central:open-agenda' });
       this.settings.agendaShortcutsAdded = true;
+      await this.saveData(this.persistable());
+    }
+    // 1.6.2: troca Nota diária/Grafo por Concessões/Registrar impedimento nos atalhos salvos.
+    if (!this.settings.concessaoShortcutsAdded) {
+      const sc = this.settings.shortcuts.filter((x) => x.target !== 'daily-notes' && x.target !== 'graph:open');
+      const has = (t) => sc.some((x) => x.target === t);
+      const at = Math.min(2, sc.length);
+      const add = [];
+      if (!has('central:open-concessao')) add.push({ label: 'Concessões', icon: 'building-2', type: 'command', target: 'central:open-concessao' });
+      if (!has('central:new-impedimento')) add.push({ label: 'Registrar impedimento', icon: 'octagon-alert', type: 'command', target: 'central:new-impedimento' });
+      sc.splice(at, 0, ...add);
+      this.settings.shortcuts = sc;
+      this.settings.concessaoShortcutsAdded = true;
       await this.saveData(this.persistable());
     }
   }
@@ -4364,6 +4437,23 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
     const cfg = this.app.vault.configDir;
     const o = { noPluginCode: !s.syncPlugins };
     if ([file.path, oldPath].some((p) => p && !isSyncExcluded(p, ex, cfg, o))) this.syncDebounced();
+  }
+
+  // Registrar impedimento: concessão (opcional) → servidor (opcional) → tarefa em Impedimento.
+  registerImpedimento() {
+    new ConcessaoPickModal(this.app, this, { allowNone: true, placeholder: 'Impedimento em qual concessão?' }, (c) => {
+      const open = (srv) => {
+        const name = c ? c.file.basename : '';
+        const title = 'Impedimento' + (srv ? ' ' + srv.nome : '') + (name ? ' — ' + name : '');
+        const pre = { title, priority: 'Alta', status: 'Impedimento', pickProject: true };
+        if (c && c.tag) pre.tags = [c.tag];
+        if (srv) pre.servidor = srv.nome;
+        const ctx = lastProjectContext && Date.now() - lastProjectContext.at < 30 * 60000 ? this.app.vault.getAbstractFileByPath(lastProjectContext.project) : null;
+        new TaskModal(this.app, this, ctx instanceof obsidian.TFile ? ctx : null, pre).open();
+      };
+      if (c && c.servidores && c.servidores.length) new ServerPickModal(this.app, c.servidores, open).open();
+      else open(null);
+    }).open();
   }
 
   quickCapture(rawTitle) { return this.createTaskNote({ title: rawTitle }); }
