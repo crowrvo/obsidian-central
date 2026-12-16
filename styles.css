@@ -499,3 +499,9 @@ body.is-phone .central-view .central-cc-row.is-nested { padding-left: 20px; }
 .central-view .central-task-title { flex: 1 1 220px; }
 .central-view .central-pp-itemtext { flex: 1 1 220px; }
 .central-view .central-task-meta { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; max-width: 100%; margin-left: auto; }
+
+/* ===== 1.7.0: credenciais do servidor ===== */
+.central-view .central-cc-field { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+.central-view .central-cc-flabel { flex: 0 0 56px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.central-view .central-cc-ftext { flex: 1 1 auto; min-width: 0; font-family: var(--font-monospace); font-size: var(--font-ui-small); overflow-wrap: anywhere; word-break: break-all; }
+body.is-mobile .central-view .central-cc-field .central-open-btn, body.is-mobile .central-view .central-cc-server-top .central-open-btn { width: 40px; height: 40px; margin: 0; }

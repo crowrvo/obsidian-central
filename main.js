@@ -1619,15 +1619,42 @@ function concessaoInfer(tag) {
 function taskMatchesTag(t, tag) { return (t.tags || []).some((x) => tagIsUnder(x, tag)); }
 function sameServer(a, b) { return String(a == null ? '' : a).trim().toLowerCase() === String(b == null ? '' : b).trim().toLowerCase(); }
 
-// frontmatter -> [{nome, ip}] (strings simples; aceita string solta como nome)
+// Copia para a área de transferência; plano B para webviews sem a API de clipboard.
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; }
+  } catch (e) { /* tenta o plano B */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return !!ok;
+  } catch (e) { return false; }
+}
+
+// frontmatter -> [{nome, ip, usuario, senha}] (strings simples; aceita string solta como nome; a senha não é aparada)
 function normServers(v) {
   if (!Array.isArray(v)) return [];
   const out = [];
   for (const x of v) {
     let nome = '';
     let ip = '';
-    if (x && typeof x === 'object') { nome = String(x.nome == null ? '' : x.nome).trim(); ip = String(x.ip == null ? '' : x.ip).trim(); } else if (x != null) nome = String(x).trim();
-    if (nome || ip) out.push({ nome, ip });
+    let usuario = '';
+    let senha = '';
+    if (x && typeof x === 'object') {
+      nome = String(x.nome == null ? '' : x.nome).trim();
+      ip = String(x.ip == null ? '' : x.ip).trim();
+      usuario = String(x.usuario == null ? '' : x.usuario).trim();
+      senha = String(x.senha == null ? '' : x.senha);
+    } else if (x != null) nome = String(x).trim();
+    if (nome || ip || usuario || senha) out.push({ nome, ip, usuario, senha });
   }
   return out;
 }
@@ -1696,7 +1723,7 @@ function buildConcessaoContent(o) {
   if (o.grupo) lines.push('grupo: ' + q(o.grupo));
   lines.push('cssclasses: [central-concessao]');
   const sv = normServers(o.servidores);
-  if (sv.length) { lines.push('servidores:'); for (const s of sv) lines.push('  - nome: ' + q(s.nome), '    ip: ' + q(s.ip)); } else lines.push('servidores: []');
+  if (sv.length) { lines.push('servidores:'); for (const s of sv) { lines.push('  - nome: ' + q(s.nome), '    ip: ' + q(s.ip)); if (s.usuario) lines.push('    usuario: ' + q(s.usuario)); if (s.senha) lines.push('    senha: ' + q(s.senha)); } } else lines.push('servidores: []');
   const dt = normDetalhes(o.detalhes);
   if (dt.length) { lines.push('detalhes:'); for (const d of dt) lines.push('  - chave: ' + q(d.chave), '    valor: ' + q(d.valor)); } else lines.push('detalhes: []');
   lines.push('---', '', '```central-concessao', '```', '', '## Notas', '');
@@ -2363,12 +2390,19 @@ class TaskPanel extends ProjectPanel {
 
 // ---------- concessões: painel (code block "central-concessao") ----------
 class ConcessaoPanel extends ProjectPanel {
+  onunload() {
+    super.onunload();
+    if (this.reveals) this.reveals.forEach((f) => f());
+  }
+
   async render() {
     const plugin = this.plugin;
     const app = plugin.app;
     const file = app.vault.getAbstractFileByPath(this.sourcePath);
     if (!(file instanceof obsidian.TFile)) return;
     const tok = ++this.token;
+    if (this.reveals) this.reveals.forEach((f) => f());
+    this.reveals = [];
     const fm = (app.metadataCache.getFileCache(file) || {}).frontmatter || {};
     if (tok !== this.token || this.dead) return;
     const tag = String(fm.tag == null ? '' : fm.tag).trim().replace(/^#/, '');
@@ -2445,14 +2479,6 @@ class ConcessaoPanel extends ProjectPanel {
       const row = sbox.createDiv({ cls: 'central-cc-server' + (imps.length ? ' has-imped' : '') });
       const top = row.createDiv({ cls: 'central-cc-server-top' });
       top.createSpan({ cls: 'central-cc-sname', text: s.nome || '(sem nome)' });
-      if (s.ip) {
-        top.createEl('code', { cls: 'central-cc-ip', text: s.ip });
-        const cp = top.createEl('button', { cls: 'central-open-btn', attr: { 'aria-label': 'Copiar IP', title: 'Copiar IP' } });
-        obsidian.setIcon(cp, 'copy');
-        cp.addEventListener('click', async () => {
-          try { await navigator.clipboard.writeText(s.ip); new obsidian.Notice('IP copiado.'); } catch (e) { new obsidian.Notice('Não foi possível copiar.'); }
-        });
-      }
       top.createDiv({ cls: 'central-ag-spacer' });
       const ed = top.createEl('button', { cls: 'central-open-btn', attr: { 'aria-label': 'Editar', title: 'Editar' } });
       obsidian.setIcon(ed, 'pencil');
@@ -2464,6 +2490,43 @@ class ConcessaoPanel extends ProjectPanel {
         if (!armed) { armed = true; rm.addClass('is-armed'); rm.setAttr('title', 'Clique de novo para confirmar'); window.setTimeout(() => { armed = false; rm.removeClass('is-armed'); }, 3000); return; }
         app.fileManager.processFrontMatter(file, (f) => { f.servidores = removeListItem(normServers(f.servidores), i); });
       });
+      // IP / usuário / senha: copiar sem exibir o valor no aviso; senha mascarada com olho (re-mascara em 20 s)
+      const fieldRow = (label, value, secret) => {
+        if (!value) return;
+        const fr = row.createDiv({ cls: 'central-cc-field' });
+        fr.createSpan({ cls: 'central-cc-flabel', text: label });
+        const val = fr.createEl('code', { cls: 'central-cc-ftext', text: secret ? '••••••••' : value });
+        if (secret) {
+          let shown = false;
+          let timer = null;
+          const eye = fr.createEl('button', { cls: 'central-open-btn', attr: { 'aria-label': 'Mostrar senha', title: 'Mostrar senha' } });
+          obsidian.setIcon(eye, 'eye');
+          const mask = () => {
+            shown = false;
+            window.clearTimeout(timer);
+            val.setText('••••••••');
+            eye.empty();
+            obsidian.setIcon(eye, 'eye');
+            eye.setAttr('aria-label', 'Mostrar senha');
+          };
+          this.reveals.push(() => window.clearTimeout(timer));
+          eye.addEventListener('click', () => {
+            if (shown) { mask(); return; }
+            shown = true;
+            val.setText(value);
+            eye.empty();
+            obsidian.setIcon(eye, 'eye-off');
+            eye.setAttr('aria-label', 'Ocultar senha');
+            timer = window.setTimeout(mask, 20000);
+          });
+        }
+        const cp = fr.createEl('button', { cls: 'central-open-btn', attr: { 'aria-label': 'Copiar ' + label, title: 'Copiar ' + label } });
+        obsidian.setIcon(cp, 'copy');
+        cp.addEventListener('click', async () => { new obsidian.Notice((await copyText(value)) ? 'Copiado' : 'Não foi possível copiar.'); });
+      };
+      fieldRow('IP', s.ip, false);
+      fieldRow('Usuário', s.usuario, false);
+      fieldRow('Senha', s.senha, true);
       for (const t of imps) {
         const line = row.createDiv({ cls: 'central-cc-imp' });
         line.createSpan({ cls: 'central-pill central-p-urgente', text: 'Impedimento' });
@@ -2538,7 +2601,7 @@ class ServerModal extends obsidian.Modal {
     if (this.modalEl) this.modalEl.addClass('central-modal');
     this.file = file;
     this.index = index;
-    this.data = { nome: server ? server.nome : '', ip: server ? server.ip : '' };
+    this.data = { nome: server ? server.nome : '', ip: server ? server.ip : '', usuario: server ? server.usuario || '' : '', senha: server ? server.senha || '' : '' };
   }
 
   onOpen() {
@@ -2555,7 +2618,26 @@ class ServerModal extends obsidian.Modal {
       t.setValue(d.ip).onChange((v) => { d.ip = v; });
       t.inputEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) this.save(); });
     });
-    el.createEl('p', { cls: 'setting-item-description', text: 'Não salve senhas aqui — o vault é sincronizado.' });
+    new obsidian.Setting(el).setName('Usuário').addText((t) => {
+      t.setValue(d.usuario).onChange((v) => { d.usuario = v; });
+      t.inputEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) this.save(); });
+    });
+    let pwInput = null;
+    const pw = new obsidian.Setting(el).setName('Senha').addText((t) => {
+      pwInput = t.inputEl;
+      t.inputEl.type = 'password';
+      t.inputEl.autocomplete = 'off';
+      t.setValue(d.senha).onChange((v) => { d.senha = v; });
+      t.inputEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) this.save(); });
+    });
+    pw.addExtraButton((b) => {
+      b.setIcon('eye').setTooltip('Mostrar senha').onClick(() => {
+        const show = pwInput.type === 'password';
+        pwInput.type = show ? 'text' : 'password';
+        b.setIcon(show ? 'eye-off' : 'eye').setTooltip(show ? 'Ocultar senha' : 'Mostrar senha');
+      });
+    });
+    el.createEl('p', { cls: 'setting-item-description', text: 'Fica no seu vault e na sua sincronização, em texto puro.' });
     new obsidian.Setting(el)
       .addButton((b) => b.setButtonText('Salvar').setCta().onClick(() => this.save()))
       .addButton((b) => b.setButtonText('Cancelar').onClick(() => this.close()));
@@ -2568,7 +2650,7 @@ class ServerModal extends obsidian.Modal {
     this.busy = true;
     try {
       await this.app.fileManager.processFrontMatter(this.file, (f) => {
-        f.servidores = setListItem(normServers(f.servidores), this.index, { nome, ip: this.data.ip.trim() });
+        f.servidores = setListItem(normServers(f.servidores), this.index, { nome, ip: this.data.ip.trim(), usuario: this.data.usuario.trim(), senha: this.data.senha });
       });
       this.close();
     } catch (e) {
