@@ -24,7 +24,7 @@ const DEFAULT_SHORTCUTS = [
   { label: 'Abrir Projetos', icon: 'folder-kanban', type: 'file', target: 'Projetos.base' },
   { label: 'Buscar', icon: 'search', type: 'command', target: 'global-search:open' },
   { label: 'Concessões', icon: 'building-2', type: 'command', target: 'central:open-concessao' },
-  { label: 'Registrar impedimento', icon: 'octagon-alert', type: 'command', target: 'central:new-impedimento' },
+  { label: 'Novo impedimento', icon: 'octagon-alert', type: 'command', target: 'central:new-impedimento' },
   { label: 'Paleta de comandos', icon: 'terminal', type: 'command', target: 'command-palette:open' },
   { label: 'Novo evento', icon: 'calendar-plus', type: 'command', target: 'central:new-event' },
   { label: 'Agenda', icon: 'calendar-days', type: 'command', target: 'central:open-agenda' },
@@ -3606,7 +3606,7 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
     this.addCommand({ id: 'open-concessao', name: 'Abrir concessão', callback: () => new ConcessaoPickModal(this.app, this, { allowNew: true }, (c) => {
       if (c === 'new') new NewConcessaoModal(this.app, this).open(); else if (c) this.openNote(c.file);
     }).open() });
-    this.addCommand({ id: 'new-impedimento', name: 'Registrar impedimento', callback: () => this.registerImpedimento() });
+    this.addCommand({ id: 'new-impedimento', name: 'Novo impedimento', callback: () => this.registerImpedimento() });
     this.registerMarkdownCodeBlockProcessor('central-task', (src, el, ctx) => {
       ctx.addChild(new TaskPanel(el, this, ctx.sourcePath));
     });
@@ -3673,7 +3673,7 @@ module.exports = class CentralPlugin extends obsidian.Plugin {
       const at = Math.min(2, sc.length);
       const add = [];
       if (!has('central:open-concessao')) add.push({ label: 'Concessões', icon: 'building-2', type: 'command', target: 'central:open-concessao' });
-      if (!has('central:new-impedimento')) add.push({ label: 'Registrar impedimento', icon: 'octagon-alert', type: 'command', target: 'central:new-impedimento' });
+      if (!has('central:new-impedimento')) add.push({ label: 'Novo impedimento', icon: 'octagon-alert', type: 'command', target: 'central:new-impedimento' });
       sc.splice(at, 0, ...add);
       this.settings.shortcuts = sc;
       this.settings.concessaoShortcutsAdded = true;
