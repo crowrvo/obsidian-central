@@ -1688,7 +1688,7 @@ function concessaoCounts(tasks, tag) {
 }
 
 // Árvore grupo -> concessões a partir das tarefas (cada tarefa conta uma vez por nó).
-function buildConcessaoTree(tasks) {
+function buildConcessaoTree(tasks, extraTags) {
   const groups = new Map();
   const count = (set) => {
     let open = 0;
@@ -1711,9 +1711,23 @@ function buildConcessaoTree(tasks) {
       c.set.add(t);
     }
   }
+  // clientes vinculados à mão no projeto (frontmatter `clientes`), mesmo sem tarefas
+  const manual = new Set();
+  for (const raw of extraTags || []) {
+    const tag = String(raw == null ? '' : raw).trim().replace(/^#/, '');
+    const parts = concessaoParts(tag);
+    if (!parts.length) continue;
+    const gtag = 'concessao/' + parts[0];
+    let g = groups.get(gtag);
+    if (!g) { g = { tag: gtag, name: tagLabel(gtag), all: new Set(), own: new Set(), kids: new Map() }; groups.set(gtag, g); }
+    if (parts.length === 1) { manual.add(gtag); continue; }
+    const ctag = gtag + '/' + parts[1];
+    if (!g.kids.has(ctag)) g.kids.set(ctag, { tag: ctag, name: tagLabel(ctag).split(' · ').pop(), set: new Set() });
+    manual.add(ctag);
+  }
   const byName = (a, b) => a.name.localeCompare(b.name, 'pt-BR');
-  return Array.from(groups.values()).map((g) => Object.assign({ tag: g.tag, name: g.name, ownCount: g.own.size }, count(g.all), {
-    children: Array.from(g.kids.values()).map((c) => Object.assign({ tag: c.tag, name: c.name }, count(c.set))).sort(byName),
+  return Array.from(groups.values()).map((g) => Object.assign({ tag: g.tag, name: g.name, ownCount: g.own.size, manual: manual.has(g.tag) }, count(g.all), {
+    children: Array.from(g.kids.values()).map((c) => Object.assign({ tag: c.tag, name: c.name, manual: manual.has(c.tag) }, count(c.set))).sort(byName),
   })).sort(byName);
 }
 
@@ -2028,18 +2042,45 @@ class ProjectPanel extends obsidian.MarkdownRenderChild {
       this.renderTaskList(mid.createDiv({ cls: 'central-card central-pp-imped' }), 'Impedimentos', impT.slice().sort((a, b) => compareTasks(a, b, today)), today, { lock: true });
     }
 
-    // clientes (concessões) citados nas tarefas do projeto
-    const tree = buildConcessaoTree(tasks);
-    if (tree.length) {
+    // clientes (concessões): citados nas tarefas do projeto + vinculados à mão (frontmatter `clientes`)
+    const pfm = (app.metadataCache.getFileCache(file) || {}).frontmatter || {};
+    const linked = (Array.isArray(pfm.clientes) ? pfm.clientes : pfm.clientes ? [pfm.clientes] : []).map((x) => String(x).trim().replace(/^#/, '')).filter(Boolean);
+    const tree = buildConcessaoTree(tasks, linked);
+    {
       const ccard = root.createDiv({ cls: 'central-card' });
-      ccard.createEl('h2', { text: 'Clientes' });
+      const chead = ccard.createDiv({ cls: 'central-cc-head' });
+      chead.createEl('h2', { text: 'Clientes' });
+      const addBtn = chead.createEl('button', { cls: 'central-small-btn', text: '+ Cliente', attr: { 'aria-label': 'Vincular cliente ao projeto' } });
+      addBtn.addEventListener('click', () => new ConcessaoPickModal(app, plugin, { allowNew: true, placeholder: 'Vincular qual cliente a ' + file.basename + '?' }, async (c) => {
+        if (c === 'new') { new NewConcessaoModal(app, plugin).open(); return; }
+        if (!c || !c.tag) return;
+        await app.fileManager.processFrontMatter(file, (fm) => {
+          const cur = Array.isArray(fm.clientes) ? fm.clientes : fm.clientes ? [fm.clientes] : [];
+          if (!cur.includes(c.tag)) cur.push(c.tag);
+          fm.clientes = cur;
+        });
+        new obsidian.Notice(c.label + ' vinculado a ' + file.basename + '.');
+      }).open());
       const cbox = ccard.createDiv({ cls: 'central-pp-list' });
+      if (!tree.length) cbox.createDiv({ cls: 'central-empty-text', text: 'Nenhum cliente. Use "+ Cliente" ou marque tarefas com a tag da concessão.' });
       const crow = (it, nested) => {
         const r = cbox.createDiv({ cls: 'central-pp-item central-cc-row is-openable' + (nested ? ' is-nested' : '') });
         r.createDiv({ cls: 'central-pp-itemtext', text: it.name });
         const cm = r.createDiv({ cls: 'central-task-meta' });
         cm.createSpan({ cls: 'central-pill central-p-normal', text: it.open + (it.open === 1 ? ' aberta' : ' abertas') });
         if (it.imped) cm.createSpan({ cls: 'central-pill central-p-urgente', text: it.imped + ' imped.' });
+        if (it.manual) {
+          const rm = cm.createEl('button', { cls: 'central-open-btn central-cc-unlink', attr: { 'aria-label': 'Desvincular do projeto', title: 'Desvincular do projeto' } });
+          obsidian.setIcon(rm, 'x');
+          rm.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await app.fileManager.processFrontMatter(file, (fm) => {
+              const cur = Array.isArray(fm.clientes) ? fm.clientes : fm.clientes ? [fm.clientes] : [];
+              const left = cur.filter((x) => String(x).trim().replace(/^#/, '') !== it.tag);
+              if (left.length) fm.clientes = left; else delete fm.clientes;
+            });
+          });
+        }
         r.addEventListener('click', () => plugin.openConcessao(it.tag, file));
       };
       for (const g of tree) {

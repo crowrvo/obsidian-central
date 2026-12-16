@@ -505,3 +505,7 @@ body.is-phone .central-view .central-cc-row.is-nested { padding-left: 20px; }
 .central-view .central-cc-flabel { flex: 0 0 56px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .central-view .central-cc-ftext { flex: 1 1 auto; min-width: 0; font-family: var(--font-monospace); font-size: var(--font-ui-small); overflow-wrap: anywhere; word-break: break-all; }
 body.is-mobile .central-view .central-cc-field .central-open-btn, body.is-mobile .central-view .central-cc-server-top .central-open-btn { width: 40px; height: 40px; margin: 0; }
+
+/* Clientes do projeto: cabeçalho com botão */
+.central-view .central-cc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.central-view .central-cc-head h2 { margin: 0 !important; }
