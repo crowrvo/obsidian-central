@@ -542,3 +542,20 @@ body.is-mobile .central-view .central-cc-field .central-open-btn, body.is-mobile
 .central-view .central-pp-prazo { display: inline-flex; align-items: center; gap: 6px; }
 
 .central-task-id { color: var(--text-faint); font-family: var(--font-monospace); font-variant-numeric: tabular-nums; font-size: 0.8em; margin-right: 6px; flex: none; white-space: nowrap; }
+
+/* serviços e portas */
+.central-view .central-svc-table { width: 100%; border-collapse: collapse; font-size: 0.92em; }
+.central-view .central-svc-table th { text-align: left; color: var(--text-muted); font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--background-modifier-border); }
+.central-view .central-svc-table td { padding: 5px 8px; border-bottom: 1px solid var(--background-modifier-border-hover); vertical-align: middle; }
+.central-view .central-svc-table td a { cursor: pointer; }
+.central-view .central-svc-path { word-break: break-all; }
+.central-view .central-svc-path .central-open-btn { margin-left: 4px; vertical-align: middle; }
+.central-view .central-svc-ports { font-family: var(--font-monospace); white-space: nowrap; }
+.central-view .central-svc-table tr.is-conflict td { color: var(--color-red); background: color-mix(in srgb, var(--color-red) 8%, transparent); }
+.central-view .central-svc-table tr.is-conflict td a { color: var(--color-red); }
+.central-view .central-cc-ftext.is-conflict { color: var(--color-red); }
+.central-view .central-svc-warn, .central-modal .central-svc-warn { color: var(--color-red); font-size: 0.9em; margin: 8px 0; }
+.central-view .central-svc-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.central-view .central-svc-free-result { margin-top: 6px; font-weight: 600; }
+.central-view.central-ports { padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; }
+body.is-phone .central-view .central-svc-table { display: block; overflow-x: auto; }

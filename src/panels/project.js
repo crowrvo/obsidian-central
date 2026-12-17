@@ -1,13 +1,15 @@
 import * as obsidian from 'obsidian';
 import { escapeBlockMarkers, normDate } from 'obsidian-kit';
 import { renderItemChip } from '../agenda/items.js';
-import { CONCESSOES_DIR, EVENTS_DIR, PRIORITY_LABEL, PROJECTS_DIR, PROJECT_STATUSES, TASKS_DIR, moment } from '../constants.js';
+import { CONCESSOES_DIR, EVENTS_DIR, PRIORITY_LABEL, PROJECTS_DIR, PROJECT_STATUSES, SERVICES_DIR, TASKS_DIR, moment } from '../constants.js';
 import { buildConcessaoTree } from '../domain/concessao.js';
+import { filterServices } from '../domain/services.js';
 import { projectEta } from '../domain/stats.js';
 import { classifyProjectItems, compareTasks, dueLabel, isDoneStatus, kindSlug, normProjectStatus, setTaskStatus, taskProgress } from '../domain/tasks.js';
 import { ConcessaoPickModal, NewConcessaoModal } from '../modals/concessao.js';
 import { TaskModal } from '../modals/task.js';
 import { makeRowOpenable, renderEtaChip, renderTagChips } from '../ui/chips.js';
+import { renderServicesCard } from '../ui/services.js';
 
 export class ProjectPanel extends obsidian.MarkdownRenderChild {
   constructor(el, plugin, sourcePath) {
@@ -26,7 +28,7 @@ export class ProjectPanel extends obsidian.MarkdownRenderChild {
 
   onload() {
     const app = this.plugin.app;
-    const rel = (f) => f && (f.path === this.sourcePath || f.path.startsWith(TASKS_DIR) || f.path.startsWith(EVENTS_DIR) || f.path.startsWith(PROJECTS_DIR) || f.path.startsWith(CONCESSOES_DIR));
+    const rel = (f) => f && (f.path === this.sourcePath || f.path.startsWith(TASKS_DIR) || f.path.startsWith(EVENTS_DIR) || f.path.startsWith(PROJECTS_DIR) || f.path.startsWith(CONCESSOES_DIR) || f.path.startsWith(SERVICES_DIR));
     // Live Preview: evita que o clique mova o cursor do CM6 para dentro do bloco
     this.registerDomEvent(this.containerEl, 'mousedown', (e) => e.stopPropagation());
     this.registerEvent(app.metadataCache.on('changed', (f) => { if (rel(f)) this.refresh(); }));
@@ -184,6 +186,12 @@ export class ProjectPanel extends obsidian.MarkdownRenderChild {
         crow(g, false);
         for (const c of g.children) crow(c, true);
       }
+    }
+
+    // serviços (servidor, pasta, portas) do projeto
+    {
+      const allSvc = plugin.getServices();
+      renderServicesCard(root, plugin, filterServices(allSvc, { project: file.path }), allSvc, { projectFile: file });
     }
 
     // concluídas recentemente e agenda

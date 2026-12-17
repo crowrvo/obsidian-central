@@ -2,6 +2,8 @@ import * as obsidian from 'obsidian';
 
 export const VIEW_TYPE = 'central-dashboard';
 export const AGENDA_TYPE = 'central-agenda';
+export const PORTS_TYPE = 'central-portas';
+export const SERVICES_DIR = 'Servicos/';
 export const EVENTS_DIR = 'Agenda/';
 export const moment = obsidian.moment;
 export const TASKS_DIR = 'Tarefas/';
@@ -25,6 +27,7 @@ export const DEFAULT_SHORTCUTS = [
   { label: 'Paleta de comandos', icon: 'terminal', type: 'command', target: 'command-palette:open' },
   { label: 'Novo evento', icon: 'calendar-plus', type: 'command', target: 'central:new-event' },
   { label: 'Agenda', icon: 'calendar-days', type: 'command', target: 'central:open-agenda' },
+  { label: 'Portas', icon: 'network', type: 'command', target: 'central:open-portas' },
 ];
 
 export const DEFAULT_SETTINGS = {
@@ -35,6 +38,7 @@ export const DEFAULT_SETTINGS = {
   defaultView: 'month',
   agendaShortcutsAdded: false,
   concessaoShortcutsAdded: false,
+  portasShortcutAdded: false,
   shortcuts: DEFAULT_SHORTCUTS.map((s) => Object.assign({}, s)),
 };
 

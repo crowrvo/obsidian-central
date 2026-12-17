@@ -2,9 +2,11 @@ import * as obsidian from 'obsidian';
 import { copyText, tagIsUnder } from 'obsidian-kit';
 import { moment, session } from '../constants.js';
 import { concessaoCounts, concessaoInfer, concessaoParts, normDetalhes, normServers, removeListItem, serverImpediments, setListItem } from '../domain/concessao.js';
+import { filterServices } from '../domain/services.js';
 import { compareTasks, tagLabel } from '../domain/tasks.js';
 import { ServerModal } from '../modals/concessao.js';
 import { TaskModal } from '../modals/task.js';
+import { renderServicesCard } from '../ui/services.js';
 import { ProjectPanel } from './project.js';
 
 export class ConcessaoPanel extends ProjectPanel {
@@ -160,6 +162,12 @@ export class ConcessaoPanel extends ProjectPanel {
     });
     const addS = scard.createEl('button', { cls: 'central-small-btn', text: '+ Servidor' });
     addS.addEventListener('click', () => new ServerModal(app, file, -1, null).open());
+
+    // serviços (servidor, pasta, portas) do cliente
+    {
+      const allSvc = plugin.getServices();
+      renderServicesCard(root, plugin, filterServices(allSvc, { tag }), allSvc, { tag, projectFile: filterFile instanceof obsidian.TFile ? filterFile : null });
+    }
 
     // página de grupo: concessionárias filhas
     if (info.isGroup) {

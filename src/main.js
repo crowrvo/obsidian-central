@@ -1,17 +1,21 @@
 import * as obsidian from 'obsidian';
 import { openAndReveal } from 'obsidian-kit';
 import { newCalId } from './agenda/ics.js';
-import { AGENDA_TYPE, DEFAULT_SETTINGS, DEFAULT_SHORTCUTS, TASKS_DIR, VIEW_TYPE } from './constants.js';
+import { AGENDA_TYPE, DEFAULT_SETTINGS, DEFAULT_SHORTCUTS, PORTS_TYPE, TASKS_DIR, VIEW_TYPE } from './constants.js';
 import { ConcessaoPickModal, NewConcessaoModal } from './modals/concessao.js';
+import { ServiceModal } from './modals/service.js';
 import { TaskIdPickModal } from './modals/task.js';
 import { ConcessaoPanel } from './panels/concessao.js';
 import { taskIdOf } from './domain/tasks.js';
 import { ProjectPanel } from './panels/project.js';
+import { ServicePanel } from './panels/services.js';
 import { TaskPanel } from './panels/task.js';
 import { CentralSettingTab } from './settings.js';
 import { CentralAgendaView } from './views/agenda.js';
 import { CentralView } from './views/dashboard.js';
+import { CentralPortsView } from './views/ports.js';
 import { AgendaMethods } from './plugin/agenda.js';
+import { ServiceMethods } from './plugin/services.js';
 import { ShortcutMethods } from './plugin/shortcuts.js';
 import { WorkMethods } from './plugin/work.js';
 import { SyncMethods } from './plugin/sync.js';
@@ -47,6 +51,12 @@ export default class CentralPlugin extends obsidian.Plugin {
     this.addCommand({ id: 'open-concessao', name: 'Abrir concessão', callback: () => new ConcessaoPickModal(this.app, this, { allowNew: true }, (c) => {
       if (c === 'new') new NewConcessaoModal(this.app, this).open(); else if (c) this.openNote(c.file);
     }).open() });
+    this.registerView(PORTS_TYPE, (leaf) => new CentralPortsView(leaf, this));
+    this.registerMarkdownCodeBlockProcessor('central-servico', (src, el, ctx) => {
+      ctx.addChild(new ServicePanel(el, this, ctx.sourcePath));
+    });
+    this.addCommand({ id: 'new-service', name: 'Novo serviço', callback: () => new ServiceModal(this.app, this, null, {}).open() });
+    this.addCommand({ id: 'open-portas', name: 'Portas', callback: () => this.activateView(PORTS_TYPE) });
     this.addCommand({ id: 'new-impedimento', name: 'Novo impedimento', callback: () => this.registerImpedimento() });
     this.registerMarkdownCodeBlockProcessor('central-task', (src, el, ctx) => {
       ctx.addChild(new TaskPanel(el, this, ctx.sourcePath));
@@ -128,6 +138,11 @@ export default class CentralPlugin extends obsidian.Plugin {
       if (!has('central:new-event')) this.settings.shortcuts.push({ label: 'Novo evento', icon: 'calendar-plus', type: 'command', target: 'central:new-event' });
       if (!has('central:open-agenda')) this.settings.shortcuts.push({ label: 'Agenda', icon: 'calendar-days', type: 'command', target: 'central:open-agenda' });
       this.settings.agendaShortcutsAdded = true;
+      await this.saveData(this.persistable());
+    }
+    if (!this.settings.portasShortcutAdded) {
+      if (!this.settings.shortcuts.some((x) => x.target === 'central:open-portas')) this.settings.shortcuts.push({ label: 'Portas', icon: 'network', type: 'command', target: 'central:open-portas' });
+      this.settings.portasShortcutAdded = true;
       await this.saveData(this.persistable());
     }
     // 1.6.2: troca Nota diária/Grafo por Concessões/Registrar impedimento nos atalhos salvos.
@@ -220,7 +235,7 @@ export default class CentralPlugin extends obsidian.Plugin {
   }
 
   refreshViews() {
-    for (const type of [VIEW_TYPE, AGENDA_TYPE]) {
+    for (const type of [VIEW_TYPE, AGENDA_TYPE, PORTS_TYPE]) {
       for (const leaf of this.app.workspace.getLeavesOfType(type)) {
         if (leaf.view && leaf.view.refresh) leaf.view.refresh();
       }
@@ -242,4 +257,4 @@ export default class CentralPlugin extends obsidian.Plugin {
   }
 }
 
-applyMixins(CentralPlugin, AgendaMethods, ShortcutMethods, WorkMethods, SyncMethods);
+applyMixins(CentralPlugin, AgendaMethods, ShortcutMethods, WorkMethods, ServiceMethods, SyncMethods);
