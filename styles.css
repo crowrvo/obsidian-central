@@ -521,7 +521,7 @@ body.is-mobile .central-view .central-cc-field .central-open-btn, body.is-mobile
 @container (min-width: 900px) { .central-view .central-perf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .central-view .central-perf-cell { min-width: 0; }
 .central-view .central-perf-cell h3 { margin: 0 0 6px; font-size: var(--font-ui-small); font-weight: 600; color: var(--text-muted); }
-.central-view .central-pf-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.central-view .kit-chart { display: block; width: 100%; height: auto; overflow: visible; }
 .central-view .pf-grid { stroke: var(--background-modifier-border); stroke-width: 1; }
 .central-view .pf-axis { fill: var(--text-muted); font-size: 11px; }
 .central-view .pf-val { fill: var(--text-normal); font-size: 11px; font-weight: 600; }
