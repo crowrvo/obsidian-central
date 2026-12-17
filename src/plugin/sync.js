@@ -3,6 +3,7 @@ import { moment } from '../constants.js';
 import { SyncEngine, isSyncExcluded, parseExcludes, sha256Hex, syncTimeoutMs } from '../sync/engine.js';
 import { buildSyncFs, reconcileIndexed } from '../sync/fs.js';
 import { PluginCodeModal } from '../sync/plugin-code-modal.js';
+import { ConflictModal } from '../sync/conflict-modal.js';
 
 export class SyncMethods {
   // ---------- sincronização (plugin) ----------
@@ -113,6 +114,7 @@ export class SyncMethods {
       noPluginCode: !this.settings.sync.syncPlugins,
       confirmDeletions: !!(opts && opts.confirmDeletions),
       confirmPlugins: (ids) => new Promise((res) => new PluginCodeModal(this.app, ids, res).open()),
+      resolveConflicts: (list) => (opts && opts.manual ? new Promise((res) => { const m = new ConflictModal(this.app, list, (v) => { if (this.conflictModal === m) this.conflictModal = null; res(v); }); this.conflictModal = m; m.open(); }) : Promise.resolve(null)),
       persist: () => this.saveSyncState(),
       now: () => new Date(),
       notice: (m) => new obsidian.Notice(m),
@@ -170,7 +172,7 @@ export class SyncMethods {
     if (st.at) {
       parts.push('Última sincronização: ' + moment(st.at).format('DD/MM HH:mm'));
       const x = st.stats;
-      if (x) parts.push('enviados ' + x.pushed + ', baixados ' + x.pulled + ', removidos ' + (x.deletedLocal + x.deletedRemote) + ', conflitos ' + x.conflicts + (x.postponed ? ', adiados ' + x.postponed : ''));
+      if (x) parts.push('enviados ' + x.pushed + ', baixados ' + x.pulled + ', removidos ' + (x.deletedLocal + x.deletedRemote) + '; conflitos resolvidos ' + x.conflicts + (x.conflictsPending ? ', ' + x.conflictsPending + ' conflitos pendentes' : '') + (x.postponed ? ', adiados ' + x.postponed : ''));
     }
     if (st.error) parts.push('Erro: ' + st.error);
     return parts.length ? parts.join(' - ') : 'Ainda não sincronizado.';
@@ -185,7 +187,7 @@ export class SyncMethods {
       const state = st.state || 'idle';
       el.className = 'central-sync-badge is-' + state;
       el.style.display = this.settings.sync.enabled ? '' : 'none';
-      el.setText(state === 'syncing' ? 'Sincronizando' : state === 'error' ? 'Erro de sincronização' : st.at ? 'Sincronizado ' + moment(st.at).format('HH:mm') : 'Sincronizar');
+      el.setText(state === 'ok' && st.stats && st.stats.conflictsPending ? st.stats.conflictsPending + ' conflitos' : state === 'syncing' ? 'Sincronizando' : state === 'error' ? 'Erro de sincronização' : st.at ? 'Sincronizado ' + moment(st.at).format('HH:mm') : 'Sincronizar');
       el.setAttr('title', this.syncStatusText());
       return true;
     };
@@ -218,12 +220,14 @@ export class SyncMethods {
       let state = this.syncState || await this.loadSyncState();
       if (state.server !== key) state = { server: key };
       this.syncState = state;
-      const stats = await new SyncEngine(this.syncDeps(state, opts)).run();
+      const stats = await new SyncEngine(this.syncDeps(state, Object.assign({}, opts, { manual: !!manual }))).run();
       await this.saveSyncState();
       const err = stats.errors.length ? this.syncSanitize(stats.errors[0]) + (stats.errors.length > 1 ? ' (+' + (stats.errors.length - 1) + ')' : '') : '';
       this.setSyncStatus({ state: err ? 'error' : 'ok', at: Date.now(), stats, error: err });
       if (err && (manual || err !== prevErr)) new obsidian.Notice('Sincronização com falhas em ' + this.syncHost() + '. Veja o status nas configurações.');
       else if (manual) new obsidian.Notice('Sincronizado: enviados ' + stats.pushed + ', baixados ' + stats.pulled + '.');
+      if (stats.conflictsPending && stats.conflictsPending !== this.syncConflictsNoticed) new obsidian.Notice(stats.conflictsPending + ' conflitos — sincronize manualmente para escolher');
+      this.syncConflictsNoticed = stats.conflictsPending || 0;
       if (stats.pluginUpdated) new obsidian.Notice('Plugin atualizado pela sincronização — recarregue o Obsidian');
       if (stats.postponed) this.syncDebounced();
     } catch (e) {

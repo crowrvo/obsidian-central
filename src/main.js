@@ -100,6 +100,7 @@ export default class CentralPlugin extends obsidian.Plugin {
   }
 
   onunload() {
+    if (this.conflictModal) this.conflictModal.close();
     if (this.ensureTaskIdsSoon && this.ensureTaskIdsSoon.cancel) this.ensureTaskIdsSoon.cancel();
   }
 

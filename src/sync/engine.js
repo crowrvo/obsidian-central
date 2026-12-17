@@ -52,6 +52,7 @@ export function isSyncExcluded(path, userPatterns, configDir, opts) {
   const cfg = configDir || '.obsidian';
   const p = String(path).replace(/^\/+/, '').replace(/\/+$/, '');
   if (p.endsWith('.sync-tmp')) return true;
+  if (p.split('/').pop().startsWith('~novel-tmp-')) return true;
   if (/(^|\/)node_modules(\/|$)/.test(p)) return true;
   if (p === '.trash' || p.startsWith('.trash/')) return true;
   if (p === '.git' || p.startsWith('.git/')) return true;
@@ -76,7 +77,10 @@ export function decide(local, remote, base) {
   const lEx = !!local;
   if (!base) {
     if (lEx && rEx) return { action: sameC(local, remote) ? 'adopt' : 'conflict' };
-    if (lEx) return { action: 'push', baseVersion: remote ? remote.version : 0 };
+    if (lEx) {
+      if (remote && remote.deleted) return { action: 'conflict' }; // apagado em outro dispositivo: usuário escolhe
+      return { action: 'push', baseVersion: remote ? remote.version : 0 };
+    }
     if (rEx) return { action: 'pull' };
     return { action: 'noop' };
   }
@@ -174,7 +178,7 @@ export class SyncEngine {
 
   async run() {
     const d = this.d;
-    this.stats = { pushed: 0, pulled: 0, deletedLocal: 0, deletedRemote: 0, conflicts: 0, postponed: 0, skipped: 0, pluginDeferred: 0, errors: [], pluginUpdated: false };
+    this.stats = { pushed: 0, pulled: 0, deletedLocal: 0, deletedRemote: 0, conflicts: 0, conflictsPending: 0, postponed: 0, skipped: 0, pluginDeferred: 0, errors: [], pluginUpdated: false };
     this.stamp = syncStamp(d.now());
     await this.fetchManifest();
     const { files: local, skipped } = await this.scanLocal();
@@ -211,14 +215,33 @@ export class SyncEngine {
       throw e;
     }
 
-    let exec = plan;
+    let planned = plan;
+    this.choices = {};
+    const confl = plan.filter((it) => it.dec.action === 'conflict');
+    if (confl.length) {
+      let picked = null;
+      if (d.resolveConflicts) {
+        try { picked = await d.resolveConflicts(confl.map((it) => ({ path: it.p, local: it.loc && { hash: it.loc.hash, size: it.loc.size, mtime: it.loc.mtime }, remote: this.state.remote[it.p] || null, remoteDeleted: !!(this.state.remote[it.p] && this.state.remote[it.p].deleted) }))); } catch (e) { picked = null; }
+      }
+      const pend = new Set();
+      for (const it of confl) {
+        const c = picked && picked[it.p];
+        if (c === 'local' || c === 'remote') this.choices[it.p] = c; else pend.add(it.p);
+      }
+      if (pend.size) {
+        this.stats.conflictsPending = pend.size;
+        planned = plan.filter((it) => !pend.has(it.p));
+      }
+    }
+
+    let exec = planned;
     if (d.confirmPlugins) {
-      const inc = plan.filter((it) => ['pull', 'conflict', 'delete-local'].includes(it.dec.action) && pluginCodeId(it.p, this.cfg));
+      const inc = planned.filter((it) => ['pull', 'conflict', 'delete-local'].includes(it.dec.action) && pluginCodeId(it.p, this.cfg));
       if (inc.length) {
         const ids = Array.from(new Set(inc.map((it) => pluginCodeId(it.p, this.cfg)))).sort();
         if (!(await d.confirmPlugins(ids))) {
           const defer = new Set(inc.map((it) => it.p));
-          exec = plan.filter((it) => !defer.has(it.p));
+          exec = planned.filter((it) => !defer.has(it.p));
           this.stats.pluginDeferred = inc.length;
         }
       }
@@ -466,48 +489,41 @@ export class SyncEngine {
           return;
         }
         case 'conflict': {
+          const choice = this.choices && this.choices[path];
+          if (!choice) { this.stats.conflictsPending++; return; }
           if (busy()) { postpone(); return; }
+          const tomb = !!(remote && remote.deleted);
+          if (choice === 'local') {
+            if (loc.size === 0 && base && base.size > 0 && this.d.now().getTime() - loc.mtime < 10000) { postpone(); return; }
+            if (!(await this.stable(lp, loc))) { postpone(); return; }
+            const buf = await this.d.fs.readBinary(lp);
+            const hash = await this.d.sha256(buf);
+            const version = await this.put(path, tomb ? 0 : remote.version, buf, loc.mtime, hash);
+            st.base[path] = { hash, size: buf.byteLength, version };
+            this.stats.pushed++;
+            this.stats.conflicts++;
+            return;
+          }
+          if (tomb) {
+            if (!(await this.stable(lp, loc))) { postpone(); return; }
+            if (!(await this.backup(lp))) throw new Error('não foi possível guardar a cópia de segurança; arquivo local mantido');
+            await this.d.fs.remove(lp);
+            delete st.base[path];
+            delete st.hc[lp];
+            this.stats.deletedLocal++;
+            this.stats.conflicts++;
+            return;
+          }
           if (tooBig()) return;
           const got = await this.get(path, remote && remote.hash);
           if (!got) { this.setRemote(path, Object.assign({}, remote, { deleted: true })); if (!retry) return this.syncPath(path, loc, true); throw new Error('arquivo remoto ausente'); }
           if (busy() || !(await this.stable(lp, loc))) { postpone(); return; }
-          const lbuf = await this.d.fs.readBinary(lp);
-          const lhash = await this.d.sha256(lbuf);
           if (!(await this.backup(lp))) throw new Error('não foi possível guardar a cópia de segurança; arquivo local mantido');
-          // cópia de conflito: nome único; 409 aqui é tratado aqui (nunca vira estado do arquivo original)
-          const now = this.d.now();
-          const mkName = (k) => { const c = conflictName(path, this.d.device, now); return k <= 1 ? c : c.replace(/\)(\.[^./]*)?$/, ' ' + k + ')$1'); };
-          let k = 1;
-          let copy = null;
-          let cv = 0;
-          for (let tries = 0; tries < 3 && !cv; tries++) {
-            let cand;
-            for (;;) {
-              cand = mkName(k);
-              if (!isSafeSyncPath(cand)) throw new Error('nome da cópia de conflito inválido');
-              const r = st.remote[cand];
-              if (!(await this.d.fs.exists(cand)) && !(r && !r.deleted)) break;
-              k++;
-            }
-            try {
-              cv = await this.put(cand, 0, lbuf, loc.mtime, lhash);
-              copy = cand;
-            } catch (e) {
-              if (!(e instanceof SyncConflictError)) throw e;
-              this.setRemote(cand, { hash: (e.current && e.current.hash) || '', version: (e.current && e.current.version) || 1, deleted: false });
-              k++;
-            }
-          }
-          if (!cv || !copy) throw new Error('não foi possível criar a cópia de conflito');
-          await this.d.fs.write(copy, lbuf, loc.mtime);
-          st.base[copy] = { hash: lhash, size: lbuf.byteLength, version: cv };
-          const cst = await this.d.fs.stat(copy);
-          if (cst) st.hc[copy] = { size: cst.size, mtime: cst.mtime, hash: lhash };
           await this.writeLocal(lp, got);
           st.base[path] = { hash: got.hash, size: got.buf.byteLength, version: got.version };
           this.setRemote(path, { hash: got.hash, version: got.version, size: got.buf.byteLength, mtime: got.mtime, deleted: false });
+          this.stats.pulled++;
           this.stats.conflicts++;
-          this.d.notice('Conflito em "' + path + '": a versão local foi salva como "' + copy + '".');
           return;
         }
         default: return;
