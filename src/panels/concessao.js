@@ -148,6 +148,7 @@ export class ConcessaoPanel extends ProjectPanel {
       for (const t of imps) {
         const line = row.createDiv({ cls: 'central-cc-imp' });
         line.createSpan({ cls: 'central-pill central-p-urgente', text: 'Impedimento' });
+        if (t.id) line.createSpan({ cls: 'central-task-id', text: '#' + t.id });
         const a = line.createEl('a', { cls: 'central-pp-tasktitle', text: t.title });
         a.addEventListener('click', (e) => { e.preventDefault(); plugin.openNote(t.file, e); });
         if (t.aguardando) line.createSpan({ cls: 'central-pp-aguardando', text: 'Aguardando: ' + t.aguardando });
