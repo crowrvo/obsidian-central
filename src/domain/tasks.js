@@ -44,6 +44,7 @@ export function buildTaskContent(o) {
   const lines = [
     '---',
     'type: task',
+    ...(o.id ? ['id: ' + o.id] : []),
     'status: ' + (o.status || 'Pendente'),
     'priority: ' + (PRIORITY_LABEL[normPriority(o.priority)] || 'Normal'),
     'due: ' + (normDate(o.due) || ''),
@@ -117,10 +118,19 @@ export function isTodayFlag(v, todayStr) {
   return normDate(v) === todayStr;
 }
 
+// id numérico da tarefa: inteiro positivo ou null.
+export function taskIdOf(fm) {
+  const v = fm ? fm.id : null;
+  if (typeof v === 'number') return Number.isInteger(v) && v > 0 ? v : null;
+  if (typeof v === 'string' && /^\s*\d+\s*$/.test(v)) { const n = parseInt(v, 10); return n > 0 ? n : null; }
+  return null;
+}
+
 export function taskFromFile(app, f, fm) {
   const link = linkTarget(fm.project);
   const pf = link ? app.metadataCache.getFirstLinkpathDest(link, f.path) : null;
   return {
+    id: taskIdOf(fm),
     file: f,
     title: f.basename,
     done: isDoneStatus(fm.status),

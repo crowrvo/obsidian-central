@@ -2,7 +2,7 @@ import * as obsidian from 'obsidian';
 import { PromptModal, linkTarget, normDate, vaultNotes } from 'obsidian-kit';
 import { renderItemChip } from '../agenda/items.js';
 import { PRIORITY_LABEL, PROJECTS_DIR, TASK_AREAS, TASK_SECTIONS, moment } from '../constants.js';
-import { classifyProjectItems, isDoneStatus, isTodayFlag, normPriority, normTaskStatus, setTaskStatus, tagLabel, taskTags } from '../domain/tasks.js';
+import { classifyProjectItems, isDoneStatus, isTodayFlag, normPriority, normTaskStatus, setTaskStatus, tagLabel, taskIdOf, taskTags } from '../domain/tasks.js';
 import { ProjectPanel } from './project.js';
 
 export class TaskPanel extends ProjectPanel {
@@ -31,6 +31,8 @@ export class TaskPanel extends ProjectPanel {
     const big = head.createDiv({ cls: 'central-check central-tp-bigcheck', attr: { role: 'checkbox', 'aria-checked': String(done), title: done ? 'Reabrir' : 'Concluir' } });
     if (done) obsidian.setIcon(big, 'check');
     big.addEventListener('click', () => set((f) => { setTaskStatus(f, isDoneStatus(f.status) ? 'Pendente' : 'Concluída'); }));
+    const tid = taskIdOf(fm);
+    if (tid) head.createSpan({ cls: 'central-task-id', text: '#' + tid });
     const seg = head.createDiv({ cls: 'central-tabs' });
     for (const st of ['Pendente', 'Em andamento', 'Impedimento', 'Concluída']) {
       const b = seg.createEl('button', { cls: 'central-tab' + (st === 'Impedimento' ? ' is-imped' : ''), text: st });

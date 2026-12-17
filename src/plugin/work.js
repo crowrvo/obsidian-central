@@ -1,8 +1,8 @@
 import * as obsidian from 'obsidian';
-import { sanitizeName, toggleLineInContent, vaultNotes } from 'obsidian-kit';
+import { normDate, sanitizeName, toggleLineInContent, vaultNotes } from 'obsidian-kit';
 import { CONCESSOES_DIR, TASKS_DIR, moment, session } from '../constants.js';
 import { buildConcessaoContent, concessaoInfer, taskMatchesTag } from '../domain/concessao.js';
-import { appendActionToContent, applyProjectPanel, applyTaskPanel, buildTaskContent, normTaskStatus, taskFromFile } from '../domain/tasks.js';
+import { appendActionToContent, applyProjectPanel, applyTaskPanel, buildTaskContent, normTaskStatus, taskFromFile, taskIdOf } from '../domain/tasks.js';
 import { ConcessaoPickModal, ServerPickModal } from '../modals/concessao.js';
 import { TaskModal } from '../modals/task.js';
 
@@ -130,6 +130,7 @@ export class WorkMethods {
         aguardando: status === 'Impedimento' ? String(d.aguardando || '').trim() : '',
         tags: d.tags,
         servidor: d.servidor,
+        id: this.nextTaskId(),
         name: path.slice(TASKS_DIR.length, -3),
       });
       await vault.create(path, content);
@@ -159,4 +160,58 @@ export class WorkMethods {
   }
 
   quickCapture(rawTitle) { return this.createTaskNote({ title: rawTitle }); }
+
+  // ---------- id numérico das tarefas ----------
+  // [{ f, id, created }] de todas as notas type: task em Tarefas/.
+  taskIdEntries() {
+    const out = [];
+    for (const f of vaultNotes(this.app)) {
+      if (!f.path.startsWith(TASKS_DIR)) continue;
+      const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+      if (!fm || String(fm.type == null ? '' : fm.type).trim().toLowerCase() !== 'task') continue;
+      out.push({ f, id: taskIdOf(fm), created: normDate(fm.criada) || normDate(fm.created) || '' });
+    }
+    return out;
+  }
+
+  nextTaskId() {
+    let max = 0;
+    for (const e of this.taskIdEntries()) if (e.id && e.id > max) max = e.id;
+    return (this._lastTaskId = Math.max(max, this._lastTaskId || 0) + 1);
+  }
+
+  async ensureTaskIds() {
+    if (this._ensuringIds || !this.app.metadataCache.resolved) { this._ensurePending = true; return; }
+    this._ensuringIds = true;
+    this._ensurePending = false;
+    try {
+      const entries = this.taskIdEntries();
+      entries.sort((a, b) =>
+        (a.created || '9999').localeCompare(b.created || '9999') ||
+        (a.f.stat.ctime - b.f.stat.ctime) ||
+        a.f.path.localeCompare(b.f.path));
+      let max = this._lastTaskId || 0;
+      for (const e of entries) if (e.id && e.id > max) max = e.id;
+      const seen = new Set();
+      const todo = [];
+      for (const e of entries) {
+        if (e.id && !seen.has(e.id)) { seen.add(e.id); continue; }
+        todo.push(e); // sem id ou duplicado (a mais antiga de cada id foi mantida)
+      }
+      for (const e of todo) {
+        const nid = ++max;
+        this._lastTaskId = Math.max(this._lastTaskId || 0, nid);
+        try {
+          await this.app.fileManager.processFrontMatter(e.f, (fm) => { fm.id = nid; });
+          if (e.id) console.log('[Central] id de tarefa duplicado #' + e.id + ' renumerado para #' + nid + ': ' + e.f.path);
+          else console.log('[Central] id #' + nid + ' atribuído a ' + e.f.path);
+        } catch (err) {
+          console.error('[Central] falha ao gravar id em ' + e.f.path, err);
+        }
+      }
+    } finally {
+      this._ensuringIds = false;
+      if (this._ensurePending) this.ensureTaskIds();
+    }
+  }
 }

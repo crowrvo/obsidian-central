@@ -291,6 +291,7 @@ export class CentralView extends obsidian.ItemView {
           setTaskStatus(fm, t.done ? 'Pendente' : 'Concluída');
         });
       });
+      if (t.id) row.createSpan({ cls: 'central-task-id', text: '#' + t.id });
       const title = row.createEl('a', { cls: 'central-task-title', text: t.title });
       title.addEventListener('click', (e) => {
         e.preventDefault();

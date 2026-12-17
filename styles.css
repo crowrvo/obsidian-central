@@ -540,3 +540,5 @@ body.is-mobile .central-view .central-cc-field .central-open-btn, body.is-mobile
 .central-view .central-eta.is-late { color: var(--color-red); background: color-mix(in srgb, var(--color-red) 14%, transparent); }
 .central-view .central-badge.is-maint { background: color-mix(in srgb, var(--color-orange) 18%, transparent); color: var(--color-orange); }
 .central-view .central-pp-prazo { display: inline-flex; align-items: center; gap: 6px; }
+
+.central-task-id { color: var(--text-faint); font-family: var(--font-monospace); font-variant-numeric: tabular-nums; font-size: 0.8em; margin-right: 6px; flex: none; white-space: nowrap; }

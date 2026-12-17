@@ -1,9 +1,11 @@
 import * as obsidian from 'obsidian';
 import { openAndReveal } from 'obsidian-kit';
 import { newCalId } from './agenda/ics.js';
-import { AGENDA_TYPE, DEFAULT_SETTINGS, DEFAULT_SHORTCUTS, VIEW_TYPE } from './constants.js';
+import { AGENDA_TYPE, DEFAULT_SETTINGS, DEFAULT_SHORTCUTS, TASKS_DIR, VIEW_TYPE } from './constants.js';
 import { ConcessaoPickModal, NewConcessaoModal } from './modals/concessao.js';
+import { TaskIdPickModal } from './modals/task.js';
 import { ConcessaoPanel } from './panels/concessao.js';
+import { taskIdOf } from './domain/tasks.js';
 import { ProjectPanel } from './panels/project.js';
 import { TaskPanel } from './panels/task.js';
 import { CentralSettingTab } from './settings.js';
@@ -69,14 +71,36 @@ export default class CentralPlugin extends obsidian.Plugin {
         return true;
       },
     });
+    this.addCommand({ id: 'open-task-by-id', name: 'Abrir tarefa pelo número', callback: () => new TaskIdPickModal(this.app, this).open() });
+    this.ensureTaskIdsSoon = obsidian.debounce(() => this.ensureTaskIds(), 2000, true);
+    this.registerEvent(this.app.metadataCache.on('changed', (f) => {
+      if (!f || !f.path.startsWith(TASKS_DIR)) return;
+      const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+      if (!fm || String(fm.type == null ? '' : fm.type).trim().toLowerCase() !== 'task') return;
+      const id = taskIdOf(fm);
+      if (id == null || this.taskIdEntries().some((e) => e.id === id && e.f.path !== f.path)) this.ensureTaskIdsSoon();
+    }));
     this.addSettingTab(new CentralSettingTab(this.app, this));
     this.app.workspace.onLayoutReady(() => {
+      // ids só depois do 1º sync: evita numerar de novo, offline, tarefas que outro aparelho já numerou.
+      const firstIds = () => {
+        if (this.app.metadataCache.resolved) { this.ensureTaskIds(); return; }
+        const ref = this.app.metadataCache.on('resolved', () => { this.app.metadataCache.offref(ref); this.ensureTaskIds(); });
+        this.registerEvent(ref);
+      };
       if (this.settings.openOnStart) this.activateView();
       this.syncCalendars(false);
       this.rescheduleSync();
       this.rescheduleVaultSync();
-      window.setTimeout(() => { if (this.settings.sync.enabled) this.runSync(false); }, 5000);
+      window.setTimeout(async () => {
+        if (this.settings.sync.enabled) { try { await this.runSync(false); } catch (e) { console.error(e); } }
+        firstIds();
+      }, 5000);
     });
+  }
+
+  onunload() {
+    if (this.ensureTaskIdsSoon && this.ensureTaskIdsSoon.cancel) this.ensureTaskIdsSoon.cancel();
   }
 
   async loadSettings() {

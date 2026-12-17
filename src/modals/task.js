@@ -1,5 +1,36 @@
 import * as obsidian from 'obsidian';
 import { sanitizeName, vaultNotes } from 'obsidian-kit';
+import { TASKS_DIR } from '../constants.js';
+import { taskFromFile } from '../domain/tasks.js';
+
+// Busca de tarefa pelo número (#N) ou pelo título.
+export class TaskIdPickModal extends obsidian.SuggestModal {
+  constructor(app, plugin) {
+    super(app);
+    if (this.modalEl) this.modalEl.addClass('central-modal');
+    this.plugin = plugin;
+    this.setPlaceholder('Número (#12) ou título da tarefa…');
+  }
+  allTasks() {
+    const out = [];
+    for (const f of vaultNotes(this.app)) {
+      if (!f.path.startsWith(TASKS_DIR)) continue;
+      const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+      if (!fm || String(fm.type == null ? '' : fm.type).trim().toLowerCase() !== 'task') continue;
+      out.push(taskFromFile(this.app, f, fm));
+    }
+    return out;
+  }
+  getSuggestions(query) {
+    const q = String(query || '').trim().toLowerCase().replace(/^#/, '');
+    let list = this.allTasks();
+    if (q) list = list.filter((t) => (t.id != null && String(t.id).startsWith(q)) || t.title.toLowerCase().includes(q));
+    list.sort((a, b) => (b.id || 0) - (a.id || 0));
+    return list.slice(0, 50);
+  }
+  renderSuggestion(t, el) { el.setText((t.id ? '#' + t.id : '#–') + '  ' + t.title); }
+  onChooseSuggestion(t) { this.plugin.openNote(t.file); }
+}
 
 export class TaskModal extends obsidian.Modal {
   constructor(app, plugin, projectFile, pre) {

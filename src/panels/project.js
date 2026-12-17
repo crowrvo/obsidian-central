@@ -232,6 +232,7 @@ export class ProjectPanel extends obsidian.MarkdownRenderChild {
         obsidian.setIcon(ic, 'lock');
       }
       const body = r.createDiv({ cls: 'central-pp-itemtext' });
+      if (t.id) body.createSpan({ cls: 'central-task-id', text: '#' + t.id });
       const a = body.createEl('a', { cls: 'central-pp-tasktitle', text: t.title });
       a.addEventListener('click', (e) => { e.preventDefault(); this.plugin.openNote(t.file, e); });
       if (t.aguardando) body.createDiv({ cls: 'central-pp-aguardando', text: 'Aguardando: ' + t.aguardando });
