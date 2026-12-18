@@ -2,7 +2,7 @@ import * as obsidian from 'obsidian';
 import { linkTarget, normDate, normTime, sanitizeName, vaultNotes } from 'obsidian-kit';
 import { localMs, normKind, parseICS } from '../agenda/ics.js';
 import { EVENTS_DIR, TASKS_DIR, moment } from '../constants.js';
-import { isCancelledTitle, isDoneStatus } from '../domain/tasks.js';
+import { isAgendaTaskStatus, isCancelledTitle, isDoneStatus } from '../domain/tasks.js';
 import { EventModal, IcsDetailModal } from '../modals/event.js';
 
 export class AgendaMethods {
@@ -50,7 +50,7 @@ export class AgendaMethods {
             });
           }
         } else if (isTask && type === 'task' && !hidden.tasks) {
-          if (isDoneStatus(fm.status)) continue; // concluídas saem da agenda
+          if (!isAgendaTaskStatus(fm.status)) continue; // concluídas e impedimentos saem da agenda
           const due = normDate(fm.due);
           if (!due) continue;
           const s = localMs(due, '00:00');

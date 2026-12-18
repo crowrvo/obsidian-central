@@ -17,6 +17,11 @@ export function normTaskStatus(s) {
   return 'Pendente';
 }
 
+// Agenda mostra só tarefas acionáveis: Pendente e Em andamento (Impedimento depende de outros).
+export function isAgendaTaskStatus(s) {
+  return !isDoneStatus(s) && !isImpedStatus(s);
+}
+
 // Muda o status; sai de Impedimento => limpa "aguardando".
 export function setTaskStatus(f, st) {
   f.status = st;
