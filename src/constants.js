@@ -32,6 +32,7 @@ export const DEFAULT_SHORTCUTS = [
 
 export const DEFAULT_SETTINGS = {
   openOnStart: true,
+  dashArea: '',
   syncMinutes: 30,
   workStart: 7,
   workEnd: 22,
@@ -51,3 +52,6 @@ export const PROJECT_STATUSES = ['Planejado', 'Em andamento', 'Pausado', 'Conclu
 export const PROJECT_SECTIONS = ['A fazer', 'Próximas ações'];
 export const TASK_SECTIONS = ['Próxima ação', 'Próximas ações'];
 export const TASK_AREAS = ['Pessoal', 'Trabalho', 'Saúde', 'Casa', 'Finanças'];
+// Escopo do dashboard: projeto sem área conta como Trabalho; tarefa herda a área do projeto.
+export const PROJECT_AREAS = ['Trabalho', 'Pessoal'];
+export const projectArea = (fm) => (fm && String(fm.area || '').trim() === 'Pessoal' ? 'Pessoal' : 'Trabalho');

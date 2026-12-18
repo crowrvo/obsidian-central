@@ -1,7 +1,7 @@
 import * as obsidian from 'obsidian';
 import { fmt1, greeting, groupedBars, hBars, lineChart, longDate, normDate, safeColor, sanitizeName, vaultNotes } from 'obsidian-kit';
 import { dayItemsOf, fmtHM, itemKey } from '../agenda/items.js';
-import { KIND_ICON, PRIORITY_LABEL, PROJECTS_DIR, RESUMOS_BASE, RESUMOS_DIR, TASKS_DIR, VIEW_TYPE, moment } from '../constants.js';
+import { PROJECT_AREAS, projectArea, KIND_ICON, PRIORITY_LABEL, PROJECTS_DIR, RESUMOS_BASE, RESUMOS_DIR, TASKS_DIR, VIEW_TYPE, moment } from '../constants.js';
 import { doneByProject, perfSummary, projectEta, weeklyStats } from '../domain/stats.js';
 import { compareTasks, dueLabel, normProjectStatus, setTaskStatus, taskFromFile, taskProgress } from '../domain/tasks.js';
 import { makeRowOpenable, renderEtaChip, renderTagChips } from '../ui/chips.js';
@@ -59,10 +59,18 @@ export class CentralView extends obsidian.ItemView {
       if (!fm) continue;
       const type = String(fm.type == null ? '' : fm.type).trim().toLowerCase();
       if (type === 'task' && f.path.startsWith(TASKS_DIR)) {
-        tasks.push(taskFromFile(app, f, fm));
+        const t = taskFromFile(app, f, fm);
+        t.fmArea = fm.area == null ? '' : String(fm.area).trim();
+        tasks.push(t);
       } else if (type === 'project' && f.path.startsWith(PROJECTS_DIR)) {
-        projects.push({ file: f, name: f.basename, status: normProjectStatus(fm.status), prazo: normDate(fm.prazo) || normDate(fm.due), done: 0, total: 0, cache });
+        projects.push({ file: f, area: projectArea(fm), name: f.basename, status: normProjectStatus(fm.status), prazo: normDate(fm.prazo) || normDate(fm.due), done: 0, total: 0, cache });
       }
+    }
+    const pArea = new Map(projects.map((p) => [p.file.path, p.area]));
+    for (const t of tasks) t.area = t.projectFile && pArea.has(t.projectFile.path) ? pArea.get(t.projectFile.path) : t.fmArea === 'Pessoal' ? 'Pessoal' : 'Trabalho';
+    const scope = this.plugin.settings.dashArea;
+    if (scope) {
+      for (const list of [tasks, projects]) for (let i = list.length - 1; i >= 0; i--) if (list[i].area !== scope) list.splice(i, 1);
     }
     // progresso dos projetos
     const groups = new Map();
@@ -132,6 +140,11 @@ export class CentralView extends obsidian.ItemView {
     left.createDiv({ text: longDate(moment()), cls: 'central-date' });
     if (this.unsubSync) this.unsubSync();
     this.unsubSync = this.plugin.bindSyncBadge(left.createEl('button', { cls: 'central-sync-badge' }));
+    const tabs = left.createDiv({ cls: 'central-tabs central-area-tabs' });
+    for (const [v, label] of [['', 'Tudo']].concat(PROJECT_AREAS.map((a) => [a, a]))) {
+      const b = tabs.createEl('button', { cls: 'central-tab' + (this.plugin.settings.dashArea === v ? ' is-active' : ''), text: label });
+      b.addEventListener('click', async () => { this.plugin.settings.dashArea = v; await this.plugin.saveSettings(); this.render(); });
+    }
 
     const wrap = head.createDiv({ cls: 'central-capture' });
     const ico = wrap.createSpan({ cls: 'central-capture-icon' });

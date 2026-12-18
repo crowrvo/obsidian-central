@@ -1,7 +1,7 @@
 import * as obsidian from 'obsidian';
 import { escapeBlockMarkers, normDate } from 'obsidian-kit';
 import { renderItemChip } from '../agenda/items.js';
-import { CONCESSOES_DIR, EVENTS_DIR, PRIORITY_LABEL, PROJECTS_DIR, PROJECT_STATUSES, SERVICES_DIR, TASKS_DIR, moment } from '../constants.js';
+import { CONCESSOES_DIR, EVENTS_DIR, PRIORITY_LABEL, PROJECTS_DIR, PROJECT_STATUSES, SERVICES_DIR, TASKS_DIR, moment, PROJECT_AREAS, projectArea } from '../constants.js';
 import { buildConcessaoTree } from '../domain/concessao.js';
 import { filterServices } from '../domain/services.js';
 import { projectEta } from '../domain/stats.js';
@@ -86,6 +86,10 @@ export class ProjectPanel extends obsidian.MarkdownRenderChild {
       await app.fileManager.processFrontMatter(file, (f) => { f.status = sel.value; });
       sel.blur();
     });
+    const asel = head.createEl('select', { cls: 'dropdown central-pp-area', attr: { title: 'Área' } });
+    const area = projectArea(fm);
+    for (const a of PROJECT_AREAS) { const o = asel.createEl('option', { text: a, value: a }); if (a === area) o.selected = true; }
+    asel.addEventListener('change', async () => { await app.fileManager.processFrontMatter(file, (f) => { f.area = asel.value; }); asel.blur(); });
     const created = normDate(fm.created);
     if (created) head.createSpan({ cls: 'central-pp-meta', text: 'Criado em ' + created.split('-').reverse().join('/') });
     head.createSpan({ cls: 'central-pp-meta', text: 'Atualizado ' + moment(file.stat.mtime).fromNow() });
