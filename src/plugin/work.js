@@ -8,6 +8,16 @@ import { TaskModal } from '../modals/task.js';
 
 export class WorkMethods {
   // ----- projetos -----
+  isFavProject(path) { return this.settings.favProjects.includes(path); }
+
+  async toggleFavProject(path) {
+    const fav = this.settings.favProjects;
+    const i = fav.indexOf(path);
+    if (i >= 0) fav.splice(i, 1); else fav.push(path);
+    await this.saveSettings();
+    this.refreshViews();
+  }
+
   getLinkedTasks(file) {
     const out = [];
     for (const f of vaultNotes(this.app)) {

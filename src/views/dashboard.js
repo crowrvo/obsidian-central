@@ -277,7 +277,7 @@ export class CentralView extends obsidian.ItemView {
     const key = this.filterKey || this.tab;
     const list = data.tasks
       .filter((t) => this.matchTask(key, t, today, in7))
-      .sort((a, b) => compareTasks(a, b, today));
+      .sort((a, b) => this.favRank(b) - this.favRank(a) || compareTasks(a, b, today));
 
     const body = card.createDiv({ cls: 'central-tasklist' });
     if (!list.length) {
@@ -351,7 +351,7 @@ export class CentralView extends obsidian.ItemView {
       return;
     }
     const order = { 'Em andamento': 0, 'Planejado': 1, 'Pausado': 2, 'Concluído': 3 };
-    const sorted = data.projects.slice().sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
+    const sorted = data.projects.slice().sort((a, b) => this.plugin.isFavProject(b.file.path) - this.plugin.isFavProject(a.file.path) || order[a.status] - order[b.status] || a.name.localeCompare(b.name));
     const active = sorted.filter((p) => p.status !== 'Concluído');
     const finished = sorted.filter((p) => p.status === 'Concluído');
     for (const p of active) this.projectCard(body, p);
@@ -365,9 +365,15 @@ export class CentralView extends obsidian.ItemView {
     }
   }
 
+  favRank(t) { return t.projectFile && this.plugin.isFavProject(t.projectFile.path) ? 1 : 0; }
+
   projectCard(parent, p) {
     const c = parent.createDiv({ cls: 'central-project' });
     const top = c.createDiv({ cls: 'central-project-top' });
+    const fav = this.plugin.isFavProject(p.file.path);
+    const sb = top.createSpan({ cls: 'central-fav' + (fav ? ' is-on' : ''), attr: { 'aria-label': fav ? 'Tirar dos favoritos deste dispositivo' : 'Favoritar neste dispositivo' } });
+    obsidian.setIcon(sb, 'star');
+    sb.addEventListener('click', async (e) => { e.stopPropagation(); await this.plugin.toggleFavProject(p.file.path); this.render(); });
     top.createDiv({ cls: 'central-project-name', text: p.name });
     const cls = p.status === 'Em andamento' ? 'is-active' : p.status === 'Concluído' ? 'is-done' : p.status === 'Pausado' ? 'is-paused' : 'is-planned';
     top.createSpan({ cls: 'central-badge ' + cls, text: p.status });

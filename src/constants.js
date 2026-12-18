@@ -33,6 +33,7 @@ export const DEFAULT_SHORTCUTS = [
 export const DEFAULT_SETTINGS = {
   openOnStart: true,
   dashArea: '',
+  favProjects: [],
   syncMinutes: 30,
   workStart: 7,
   workEnd: 22,

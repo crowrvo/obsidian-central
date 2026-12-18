@@ -37,7 +37,11 @@ export default class CentralPlugin extends obsidian.Plugin {
     this.addCommand({ id: 'sync-now', name: 'Sincronizar agora', callback: () => this.runSync(true) });
     this.addCommand({ id: 'reindex-received', name: 'Reindexar arquivos recebidos', callback: () => this.reindexReceived() });
     for (const ev of ['modify', 'create', 'delete']) this.registerEvent(this.app.vault.on(ev, (f) => this.onVaultChange(f)));
-    this.registerEvent(this.app.vault.on('rename', (f, old) => this.onVaultChange(f, old)));
+    this.registerEvent(this.app.vault.on('rename', (f, old) => {
+      this.onVaultChange(f, old);
+      const fav = this.settings.favProjects, i = fav.indexOf(old);
+      if (i >= 0) { fav[i] = f.path; this.saveSettings(); }
+    }));
     this.addRibbonIcon('calendar-days', 'Abrir Agenda', () => this.activateView(AGENDA_TYPE));
     this.addCommand({ id: 'open-agenda', name: 'Abrir Agenda', callback: () => this.activateView(AGENDA_TYPE) });
     this.addCommand({ id: 'new-event', name: 'Novo evento', callback: () => this.openEventModal({}) });

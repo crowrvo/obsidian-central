@@ -560,3 +560,7 @@ body.is-mobile .central-view .central-cc-field .central-open-btn, body.is-mobile
 .central-view.central-ports { padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; }
 body.is-phone .central-view .central-svc-table { display: block; overflow-x: auto; }
 .central-view .central-area-tabs { display: inline-flex; width: fit-content; margin-top: 8px; }
+.central-view .central-fav { display: inline-flex; cursor: pointer; color: var(--text-faint); margin-right: 4px; }
+.central-view .central-fav svg { width: 14px; height: 14px; }
+.central-view .central-fav:hover, .central-view .central-fav.is-on { color: var(--color-yellow); }
+.central-view .central-fav.is-on svg { fill: currentColor; }

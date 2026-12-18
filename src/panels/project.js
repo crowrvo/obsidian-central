@@ -86,6 +86,11 @@ export class ProjectPanel extends obsidian.MarkdownRenderChild {
       await app.fileManager.processFrontMatter(file, (f) => { f.status = sel.value; });
       sel.blur();
     });
+    const fav = plugin.isFavProject(file.path);
+    const fb = head.createEl('button', { cls: 'central-small-btn central-tp-star' + (fav ? ' is-on' : ''), attr: { title: 'Favorito só neste dispositivo' } });
+    obsidian.setIcon(fb.createSpan({ cls: 'central-tp-staricon' }), 'star');
+    fb.createSpan({ text: 'Favorito' });
+    fb.addEventListener('click', async () => { await plugin.toggleFavProject(file.path); this.refresh(); });
     const asel = head.createEl('select', { cls: 'dropdown central-pp-area', attr: { title: 'Área' } });
     const area = projectArea(fm);
     for (const a of PROJECT_AREAS) { const o = asel.createEl('option', { text: a, value: a }); if (a === area) o.selected = true; }
