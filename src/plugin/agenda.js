@@ -22,6 +22,7 @@ export class AgendaMethods {
         if (!fm) continue;
         const type = String(fm.type == null ? '' : fm.type).trim().toLowerCase();
         if (isEv && type === 'event' && !hidden.vault) {
+          if (isDoneStatus(fm.status)) continue; // concluídos saem da agenda
           const date = normDate(fm.date);
           if (!date) continue;
           const startT = normTime(fm.start);
@@ -49,6 +50,7 @@ export class AgendaMethods {
             });
           }
         } else if (isTask && type === 'task' && !hidden.tasks) {
+          if (isDoneStatus(fm.status)) continue; // concluídas saem da agenda
           const due = normDate(fm.due);
           if (!due) continue;
           const s = localMs(due, '00:00');
