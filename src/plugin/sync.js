@@ -2,7 +2,6 @@ import * as obsidian from 'obsidian';
 import { moment } from '../constants.js';
 import { SyncEngine, isSyncExcluded, parseExcludes, sha256Hex, syncTimeoutMs } from '../sync/engine.js';
 import { buildSyncFs, reconcileIndexed } from '../sync/fs.js';
-import { PluginCodeModal } from '../sync/plugin-code-modal.js';
 import { ConflictModal } from '../sync/conflict-modal.js';
 
 export class SyncMethods {
@@ -10,7 +9,7 @@ export class SyncMethods {
   syncSecretId() { return 'central-sync-token'; }
 
   async loadSync(saved) {
-    const s = Object.assign({ enabled: false, url: '', token: '', device: '', minutes: 5, excludes: '', syncPlugins: true }, saved && saved.sync);
+    const s = Object.assign({ enabled: false, url: '', token: '', device: '', minutes: 5, excludes: '' }, saved && saved.sync);
     s.minutes = Math.max(1, Number(s.minutes) || 5);
     let migrate = false;
     if (!s.device) {
@@ -111,9 +110,7 @@ export class SyncMethods {
       excludes: parseExcludes(this.settings.sync.excludes),
       configDir: this.app.vault.configDir,
       warned: this.syncWarned,
-      noPluginCode: !this.settings.sync.syncPlugins,
       confirmDeletions: !!(opts && opts.confirmDeletions),
-      confirmPlugins: (ids) => new Promise((res) => new PluginCodeModal(this.app, ids, res).open()),
       resolveConflicts: (list) => (opts && opts.manual ? new Promise((res) => { const m = new ConflictModal(this.app, list, (v) => { if (this.conflictModal === m) this.conflictModal = null; res(v); }); this.conflictModal = m; m.open(); }) : Promise.resolve(null)),
       persist: () => this.saveSyncState(),
       now: () => new Date(),
@@ -228,7 +225,6 @@ export class SyncMethods {
       else if (manual) new obsidian.Notice('Sincronizado: enviados ' + stats.pushed + ', baixados ' + stats.pulled + '.');
       if (stats.conflictsPending && stats.conflictsPending !== this.syncConflictsNoticed) new obsidian.Notice(stats.conflictsPending + ' conflitos — sincronize manualmente para escolher');
       this.syncConflictsNoticed = stats.conflictsPending || 0;
-      if (stats.pluginUpdated) new obsidian.Notice('Plugin atualizado pela sincronização — recarregue o Obsidian');
       if (stats.postponed) this.syncDebounced();
     } catch (e) {
       await this.saveSyncState();
@@ -296,7 +292,6 @@ export class SyncMethods {
     if (!s.enabled || this.syncRunning) return;
     const ex = parseExcludes(s.excludes);
     const cfg = this.app.vault.configDir;
-    const o = { noPluginCode: !s.syncPlugins };
-    if ([file.path, oldPath].some((p) => p && !isSyncExcluded(p, ex, cfg, o))) this.syncDebounced();
+    if ([file.path, oldPath].some((p) => p && !isSyncExcluded(p, ex, cfg))) this.syncDebounced();
   }
 }

@@ -100,10 +100,6 @@ export class CentralSettingTab extends obsidian.PluginSettingTab {
       .setName('Exclusões extras')
       .setDesc('Um padrão por linha (* ** ?). Ex.: Privado/** ou *.tmp. Linhas com # são ignoradas.')
       .addTextArea((t) => t.setValue(s.excludes).onChange(async (v) => { s.excludes = v; await plugin.saveSettings(); }));
-    new obsidian.Setting(el)
-      .setName('Sincronizar código de plugins')
-      .setDesc('Desligado: main.js, manifest.json e styles.css de plugins não são enviados nem recebidos. Ligado: o código recebido só é aplicado após confirmação.')
-      .addToggle((t) => t.setValue(s.syncPlugins).onChange(async (v) => { s.syncPlugins = v; await plugin.saveSettings(); }));
     const status = new obsidian.Setting(el).setName('Status').setDesc(plugin.syncStatusText());
     const sub = () => {
       if (!status.settingEl.isConnected) return false;
@@ -160,7 +156,7 @@ export class CentralSettingTab extends obsidian.PluginSettingTab {
     new obsidian.Setting(el).setName('Calendários externos (somente leitura)').setHeading();
     el.createEl('p', {
       cls: 'setting-item-description',
-      text: 'Informe a URL ICS (https:// ou webcal://). Se o Obsidian tiver armazenamento seguro de segredos, a URL fica nele; caso contrário, fica em texto puro na configuração do plugin dentro da vault (.obsidian/plugins/central/data.json) e será sincronizada ou versionada junto com a vault. Nesse caso, não versione esse arquivo. A URL nunca é exibida em avisos.',
+      text: 'Informe a URL ICS (https:// ou webcal://). Se o Obsidian tiver armazenamento seguro de segredos, a URL fica nele; caso contrário, fica em texto puro na configuração do plugin dentro da vault (.obsidian/plugins/central/data.json) e pode ser versionada junto com a vault (a pasta de plugins não é sincronizada). Nesse caso, não versione esse arquivo. A URL nunca é exibida em avisos.',
     });
     plugin.settings.calendars.forEach((c, i) => {
       const cache = plugin.settings.icsCache[c.id];

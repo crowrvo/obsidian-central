@@ -1,7 +1,7 @@
 import { pad2 } from 'obsidian-kit';
 
 export const SYNC_MAX_BYTES = 10 * 1024 * 1024;
-export const SYNC_BASE_EXCLUDES = ['workspace.json', 'workspace-mobile.json', 'workspaces.json', 'plugins/central/data.json', 'plugins/central/sync-state.json', 'plugins/central/sync-state.json.tmp'];
+export const SYNC_BASE_EXCLUDES = ['workspace.json', 'workspace-mobile.json', 'workspaces.json'];
 
 export function globToRegExp(g) {
   let re = '';
@@ -35,20 +35,12 @@ export function isSafeSyncPath(p) {
 
 export function syncTimeoutMs(bytes) { return 30000 + 10000 * Math.ceil((bytes || 0) / 1048576); }
 
-// id do plugin se o caminho for código de plugin (main.js, manifest.json, styles.css).
-export function pluginCodeId(path, cfg) {
-  const pre = (cfg || '.obsidian') + '/plugins/';
-  if (!path.startsWith(pre)) return null;
-  const m = /^([^/]+)\/(main\.js|manifest\.json|styles\.css)$/.exec(path.slice(pre.length));
-  return m ? m[1] : null;
-}
-
 export function parseExcludes(text) {
   return String(text || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
 }
 
 // Regras fixas + lista do usuário (glob simples: * ** ?; padrão sem "/" vale para qualquer nível).
-export function isSyncExcluded(path, userPatterns, configDir, opts) {
+export function isSyncExcluded(path, userPatterns, configDir) {
   const cfg = configDir || '.obsidian';
   const p = String(path).replace(/^\/+/, '').replace(/\/+$/, '');
   if (p.endsWith('.sync-tmp')) return true;
@@ -58,7 +50,8 @@ export function isSyncExcluded(path, userPatterns, configDir, opts) {
   if (p === '.git' || p.startsWith('.git/')) return true;
   if (p === cfg + '/cache' || p.startsWith(cfg + '/cache/')) return true;
   for (const f of SYNC_BASE_EXCLUDES) if (p === cfg + '/' + f) return true;
-  if (opts && opts.noPluginCode && pluginCodeId(p, cfg)) return true;
+  // Plugins (código, dados e a lista de ativos) ficam por aparelho: cada vault instala só o que usa.
+  if (p === cfg + '/plugins' || p.startsWith(cfg + '/plugins/') || p === cfg + '/community-plugins.json') return true;
   const segs = p.split('/');
   for (const pat of userPatterns || []) {
     const re = globToRegExp(pat.replace(/\/+$/, ''));
@@ -166,7 +159,7 @@ export class SyncEngine {
 
   rp(path) { const r = this.state.remote[path]; return (r && r.raw) || path; }
 
-  excluded(p) { return isSyncExcluded(p, this.d.excludes, this.cfg, { noPluginCode: !!this.d.noPluginCode }); }
+  excluded(p) { return isSyncExcluded(p, this.d.excludes, this.cfg); }
 
   req(method, path, extra) { return this.d.http(Object.assign({ method, path }, extra || {})); }
 
@@ -178,7 +171,7 @@ export class SyncEngine {
 
   async run() {
     const d = this.d;
-    this.stats = { pushed: 0, pulled: 0, deletedLocal: 0, deletedRemote: 0, conflicts: 0, conflictsPending: 0, postponed: 0, skipped: 0, pluginDeferred: 0, errors: [], pluginUpdated: false };
+    this.stats = { pushed: 0, pulled: 0, deletedLocal: 0, deletedRemote: 0, conflicts: 0, conflictsPending: 0, postponed: 0, skipped: 0, errors: [] };
     this.stamp = syncStamp(d.now());
     await this.fetchManifest();
     const { files: local, skipped } = await this.scanLocal();
@@ -234,18 +227,7 @@ export class SyncEngine {
       }
     }
 
-    let exec = planned;
-    if (d.confirmPlugins) {
-      const inc = planned.filter((it) => ['pull', 'conflict', 'delete-local'].includes(it.dec.action) && pluginCodeId(it.p, this.cfg));
-      if (inc.length) {
-        const ids = Array.from(new Set(inc.map((it) => pluginCodeId(it.p, this.cfg)))).sort();
-        if (!(await d.confirmPlugins(ids))) {
-          const defer = new Set(inc.map((it) => it.p));
-          exec = planned.filter((it) => !defer.has(it.p));
-          this.stats.pluginDeferred = inc.length;
-        }
-      }
-    }
+    const exec = planned;
 
     let ops = 0;
     await runPool(exec, 3, async (it) => {
@@ -425,7 +407,6 @@ export class SyncEngine {
     }
     const stt = await fs.stat(path);
     if (stt) this.state.hc[path] = { size: stt.size, mtime: stt.mtime, hash: got.hash };
-    if (pluginCodeId(path, this.cfg)) this.stats.pluginUpdated = true;
   }
 
   async syncPath(path, loc, retry) {
