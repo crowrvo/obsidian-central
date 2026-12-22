@@ -1,4 +1,4 @@
-import { applyPanel, fmtDM, frontmatterEnd, linkTarget, normDate } from 'obsidian-kit';
+import { applyPanel, daysBetween, fmtDM, frontmatterEnd, linkTarget, normDate } from 'obsidian-kit';
 import { DONE_WORDS, IMPED_RE, PRIORITY_LABEL, PRIORITY_RANK, PROJECT_SECTIONS, TASK_PREFIX_RE, moment } from '../constants.js';
 
 export function isDoneStatus(s) {
@@ -23,7 +23,24 @@ export function isAgendaTaskStatus(s) {
 }
 
 // Muda o status; sai de Impedimento => limpa "aguardando".
-export function setTaskStatus(f, st) {
+// Entrada/saída de Impedimento registra o período (impedimento_desde/ate); períodos anteriores vão para impedimento_historico.
+export function setTaskStatus(f, st, today) {
+  const was = isImpedStatus(f.status);
+  const is = isImpedStatus(st);
+  if (was !== is) {
+    const day = today || moment().format('YYYY-MM-DD');
+    const from = normDate(f.impedimento_desde);
+    const to = normDate(f.impedimento_ate);
+    if (is) {
+      if (!from || to) {
+        if (from) f.impedimento_historico = [].concat(f.impedimento_historico || [], from + ' a ' + to);
+        f.impedimento_desde = day;
+        delete f.impedimento_ate;
+      }
+      f.due = null; // impedimento não conta como atrasado
+      f.today = false;
+    } else if (from && !to) f.impedimento_ate = day;
+  }
   f.status = st;
   if (st !== 'Impedimento' && 'aguardando' in f) f.aguardando = null;
 }
@@ -46,19 +63,21 @@ export function compareTasks(a, b, today) {
 
 // Conteúdo de uma nota de tarefa (usado por createTaskNote e pela migração).
 export function buildTaskContent(o) {
+  const imped = isImpedStatus(o.status);
   const lines = [
     '---',
     'type: task',
     ...(o.id ? ['id: ' + o.id] : []),
     'status: ' + (o.status || 'Pendente'),
     'priority: ' + (PRIORITY_LABEL[normPriority(o.priority)] || 'Normal'),
-    'due: ' + (normDate(o.due) || ''),
+    'due: ' + (imped ? '' : normDate(o.due) || ''),
     'project: ' + JSON.stringify(o.project || ''),
     'created: ' + o.created,
     'today: false',
     'area: ' + (o.area || ''),
   ];
   if (o.aguardando) lines.push('aguardando: ' + JSON.stringify(o.aguardando));
+  if (imped) lines.push('impedimento_desde: ' + o.created);
   if (o.concluida) lines.push('concluida: ' + o.concluida);
   if (o.servidor) lines.push('servidor: ' + JSON.stringify(String(o.servidor)));
   const tgs = (o.tags || []).map((x) => String(x).trim().replace(/^#/, '')).filter(Boolean);
@@ -131,6 +150,25 @@ export function taskIdOf(fm) {
   return null;
 }
 
+export function daysText(n) {
+  return n === 1 ? '1 dia' : n + ' dias';
+}
+
+// Período de impedimento do frontmatter: { desde, ate ('' se aberto), days } ou null.
+export function impedPeriod(fm, today) {
+  const desde = normDate(fm.impedimento_desde);
+  if (!desde) return null;
+  const ate = normDate(fm.impedimento_ate);
+  return { desde, ate, days: Math.max(0, daysBetween(desde, ate || today)) };
+}
+
+// Texto da pill nas listas: "Impedimento · N dias" (sem data registrada, só "Impedimento").
+export function impedLabel(fm, today) {
+  const p = impedPeriod(fm, today);
+  if (!p || p.ate) return 'Impedimento';
+  return 'Impedimento · ' + (p.days ? daysText(p.days) : 'hoje');
+}
+
 export function taskFromFile(app, f, fm) {
   const link = linkTarget(fm.project);
   const pf = link ? app.metadataCache.getFirstLinkpathDest(link, f.path) : null;
@@ -141,11 +179,12 @@ export function taskFromFile(app, f, fm) {
     done: isDoneStatus(fm.status),
     status: String(fm.status == null ? 'Pendente' : fm.status),
     priority: normPriority(fm.priority),
-    due: normDate(fm.due),
+    due: isImpedStatus(fm.status) ? '' : normDate(fm.due), // impedida não atrasa nem vence
     projectFile: pf,
     projectName: pf ? pf.basename : link,
-    today: isTodayFlag(fm.today, moment().format('YYYY-MM-DD')),
+    today: !isImpedStatus(fm.status) && isTodayFlag(fm.today, moment().format('YYYY-MM-DD')),
     imped: isImpedStatus(fm.status),
+    impedLabel: impedLabel(fm, moment().format('YYYY-MM-DD')),
     st: normTaskStatus(fm.status),
     aguardando: isImpedStatus(fm.status) && fm.aguardando != null ? String(fm.aguardando).trim() : '',
     tags: taskTags(fm),

@@ -325,7 +325,7 @@ export class CentralView extends obsidian.ItemView {
         }
       }
       renderTagChips(meta, t.tags);
-      if (t.imped) meta.createSpan({ cls: 'central-pill central-p-urgente', text: 'Impedimento', attr: { title: t.aguardando ? 'Aguardando: ' + t.aguardando : 'Impedimento' } });
+      if (t.imped) meta.createSpan({ cls: 'central-pill central-p-urgente', text: t.impedLabel, attr: { title: t.aguardando ? 'Aguardando: ' + t.aguardando : 'Impedimento' } });
       meta.createSpan({ cls: 'central-pill central-p-' + t.priority, text: PRIORITY_LABEL[t.priority] });
       if (t.due) {
         const d = meta.createSpan({ cls: 'central-due', text: dueLabel(t.due, today) });

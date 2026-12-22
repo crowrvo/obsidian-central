@@ -2,7 +2,7 @@ import * as obsidian from 'obsidian';
 import { PromptModal, linkTarget, normDate, vaultNotes } from 'obsidian-kit';
 import { renderItemChip } from '../agenda/items.js';
 import { PRIORITY_LABEL, PROJECTS_DIR, TASK_AREAS, TASK_SECTIONS, moment } from '../constants.js';
-import { classifyProjectItems, isDoneStatus, isTodayFlag, normPriority, normTaskStatus, setTaskStatus, tagLabel, taskIdOf, taskTags } from '../domain/tasks.js';
+import { classifyProjectItems, daysText, impedPeriod, isDoneStatus, isTodayFlag, normPriority, normTaskStatus, setTaskStatus, tagLabel, taskIdOf, taskTags } from '../domain/tasks.js';
 import { ProjectPanel } from './project.js';
 
 export class TaskPanel extends ProjectPanel {
@@ -39,6 +39,13 @@ export class TaskPanel extends ProjectPanel {
       if (st === status) b.addClass('is-active');
       b.addEventListener('click', () => set((f) => { setTaskStatus(f, st); }));
     }
+    const imp = impedPeriod(fm, today);
+    const dm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7);
+    if (imp && status === 'Impedimento' && !imp.ate) {
+      head.createSpan({ cls: 'central-pp-meta', text: 'Parado desde ' + dm(imp.desde) + '/' + imp.desde.slice(0, 4) + ' · ' + (imp.days ? daysText(imp.days) : 'hoje') });
+    } else if (imp && status !== 'Impedimento' && imp.ate) {
+      head.createSpan({ cls: 'central-pp-meta', text: 'Impedimento: ' + dm(imp.desde) + ' a ' + dm(imp.ate) + ' · ' + daysText(imp.days) });
+    }
     const prio = normPriority(fm.priority);
     const ps = head.createEl('select', { cls: 'dropdown central-pp-status central-pill central-p-' + prio });
     for (const k of ['baixa', 'normal', 'alta', 'urgente']) {
@@ -55,6 +62,7 @@ export class TaskPanel extends ProjectPanel {
     const sic = star.createSpan({ cls: 'central-tp-staricon' });
     obsidian.setIcon(sic, 'star');
     star.createSpan({ text: 'Hoje' });
+    star.disabled = status === 'Impedimento';
     star.addEventListener('click', () => set((f) => {
       const d = moment().format('YYYY-MM-DD');
       f.today = isTodayFlag(f.today, d) ? false : d;
@@ -82,6 +90,7 @@ export class TaskPanel extends ProjectPanel {
     const fDue = field('Prazo');
     const di = fDue.createEl('input', { type: 'date' });
     di.value = due;
+    di.disabled = status === 'Impedimento';
     // grava só ao sair do campo / Enter, e ignora anos fora de 1900-2100 (digitação parcial)
     let dirty = false;
     let lastCommitted = due;
@@ -105,7 +114,7 @@ export class TaskPanel extends ProjectPanel {
     });
     di.addEventListener('blur', commit);
     di.addEventListener('keydown', (e) => { if (e.key === 'Enter') { commit(); di.blur(); } });
-    if (due && !done) {
+    if (due && !done && status !== 'Impedimento') {
       const diff = moment(due, 'YYYY-MM-DD').startOf('day').diff(moment().startOf('day'), 'days');
       let txt = '';
       let cls = 'central-b-blue';

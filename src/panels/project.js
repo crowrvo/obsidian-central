@@ -256,6 +256,7 @@ export class ProjectPanel extends obsidian.MarkdownRenderChild {
       if (t.servidor) body.createDiv({ cls: 'central-pp-aguardando', text: 'Servidor: ' + t.servidor });
       const meta = r.createDiv({ cls: 'central-task-meta' });
       renderTagChips(meta, t.tags);
+      if (t.imped && !t.done) meta.createSpan({ cls: 'central-pill central-p-urgente', text: t.impedLabel });
       meta.createSpan({ cls: 'central-pill central-p-' + t.priority, text: PRIORITY_LABEL[t.priority] });
       if (t.due && !t.done) {
         const d = meta.createSpan({ cls: 'central-due', text: dueLabel(t.due, today) });
