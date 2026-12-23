@@ -136,8 +136,8 @@ export class CentralSettingTab extends obsidian.PluginSettingTab {
         await plugin.saveSettings();
       });
     });
-    hour('workStart', 'Início do expediente (hora, grade semanal)');
-    hour('workEnd', 'Fim do expediente (hora, grade semanal)');
+    hour('workStart', 'Início do expediente (seg–sex, grade semanal)');
+    hour('workEnd', 'Fim do expediente (seg–sex, grade semanal)');
 
     new obsidian.Setting(el)
       .setName('Intervalo de atualização dos calendários (min)')
@@ -163,11 +163,12 @@ export class CentralSettingTab extends obsidian.PluginSettingTab {
       let status = 'Nunca sincronizado';
       if (cache && cache.lastSync) status = 'Última sincronização: ' + moment(cache.lastSync).format('DD/MM HH:mm');
       if (cache && cache.error) status += ' · Erro: ' + cache.error;
+      if (c.enabled && !c.url) status += ' · URL não encontrada: cole novamente';
       const row = new obsidian.Setting(el).setDesc(status);
       row.addText((t) => t.setPlaceholder('Nome').setValue(c.name).onChange(async (v) => { c.name = v; await plugin.saveSettings(); }));
       row.addText((t) => {
         t.inputEl.type = 'password';
-        t.setPlaceholder('URL ICS').setValue(c.url).onChange(async (v) => { c.url = v.trim(); await plugin.saveSettings(); plugin.syncSoon(); });
+        t.setPlaceholder('URL ICS').setValue(c.url).onChange(async (v) => { c.url = v.trim(); if (!c.url) plugin.forgetSecret(c); await plugin.saveSettings(); plugin.syncSoon(); });
       });
       row.addColorPicker((p) => p.setValue(safeColor(c.color) || '#8e6bd8').onChange(async (v) => { c.color = v; await plugin.saveSettings(); }));
       row.addToggle((t) => t.setValue(c.enabled).setTooltip('Ativo').onChange(async (v) => { c.enabled = v; await plugin.saveSettings(); plugin.syncSoon(); }));

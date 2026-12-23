@@ -69,6 +69,7 @@ export class EventModal extends obsidian.Modal {
       .addOption('Compromisso', 'Compromisso')
       .addOption('Reunião', 'Reunião')
       .addOption('Impedimento', 'Impedimento')
+      .addOption('Folga', 'Folga')
       .setValue(d.kind).onChange((v) => { d.kind = v; }));
     new obsidian.Setting(el).setName('Local').addText((t) => t.setValue(d.location).onChange((v) => { d.location = v; }));
 

@@ -23,7 +23,7 @@ npm run lint && npm run build && npm test
 | `src/views/` | dashboard e agenda |
 | `src/panels/` | painéis embutidos nas notas (projeto, tarefa, concessão) |
 | `src/modals/` | modais |
-| `src/domain/` | regras de tarefas, estatísticas, concessões |
+| `src/domain/` | regras de tarefas, estatísticas, concessões, calendário (feriados, folgas, dia útil) |
 | `src/agenda/` | parser ICS/RRULE e itens da agenda |
 | `src/sync/` | motor de sincronização com o Worker |
 

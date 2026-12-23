@@ -169,6 +169,7 @@
 .central-view .central-ev-icon { display: flex; flex: none; }
 .central-view .central-ev-icon svg { width: 12px; height: 12px; }
 .central-view .central-k-reuniao { --evc: var(--color-blue); }
+.central-view .central-k-folga { --evc: var(--color-green); }
 .central-view .central-k-impedimento { --evc: var(--color-red); background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--color-red) 24%, var(--background-primary)) 0 6px, color-mix(in srgb, var(--color-orange) 10%, var(--background-primary)) 6px 12px); }
 .central-view .central-k-impedimento .central-ev-icon { color: var(--color-red); }
 .central-view .central-k-externo { --evc: var(--color-purple); }
@@ -198,6 +199,10 @@
 .central-view .central-month-cell:nth-child(7n) { border-right: none; }
 .central-view .central-month-cell:hover { background: var(--background-modifier-hover); }
 .central-view .central-month-cell.is-other { background: var(--background-primary); color: var(--text-faint); }
+/* dia não útil (fim de semana, feriado, folga) */
+.central-view .central-month-cell.is-off:not(:hover), .central-view .central-tg-dayhead.is-off, .central-view .central-tg-allcell.is-off, .central-view .central-tg-col.is-off { background-color: color-mix(in srgb, var(--text-muted) 8%, transparent); }
+.central-view .central-off-name { color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: 400; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.central-view .central-month-cell .central-off-name { display: inline-block; max-width: calc(100% - 30px); margin-left: 4px; vertical-align: middle; }
 .central-view .central-month-num { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; border-radius: 12px; font-size: var(--font-ui-small); color: var(--text-muted); cursor: pointer; }
 .central-view .central-month-num:hover { color: var(--interactive-accent); }
 .central-view .central-month-cell.is-today .central-month-num { background: var(--interactive-accent); color: var(--text-on-accent); font-weight: 700; }
@@ -445,6 +450,7 @@ body.is-phone .central-view .central-ag-chips { flex-wrap: nowrap; overflow-x: a
 body.is-phone .central-view .central-ag-chip { flex: none; height: 34px; }
 body.is-phone .central-view .central-month-cell { min-height: 64px; padding: 3px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 3px; }
 body.is-phone .central-view .central-month-num { flex: 0 0 100%; justify-content: flex-start; }
+body.is-phone .central-view .central-month-cell .central-off-name { flex: 0 0 100%; max-width: 100%; margin: 0; font-size: 9px; }
 body.is-phone .central-view .central-month-cell .central-ev { width: 8px; height: 8px; min-width: 8px; min-height: 0; padding: 0; margin: 0; border: none; border-radius: 50%; background: var(--evc); overflow: hidden; font-size: 0; }
 body.is-phone .central-view .central-month-cell .central-ev > * { display: none; }
 body.is-phone .central-view .central-month-cell .central-more { margin: 0; padding: 0; font-size: 10px; flex: 0 0 auto; }

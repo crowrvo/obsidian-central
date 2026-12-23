@@ -1,6 +1,7 @@
 import * as obsidian from 'obsidian';
 import { fmt1, greeting, groupedBars, hBars, lineChart, longDate, normDate, safeColor, sanitizeName, vaultNotes } from 'obsidian-kit';
 import { dayItemsOf, fmtHM, itemKey } from '../agenda/items.js';
+import { dayOffName } from '../domain/calendar.js';
 import { PROJECT_AREAS, projectArea, KIND_ICON, PRIORITY_LABEL, PROJECTS_DIR, RESUMOS_BASE, RESUMOS_DIR, TASKS_DIR, VIEW_TYPE, moment } from '../constants.js';
 import { doneByProject, perfSummary, projectEta, weeklyStats } from '../domain/stats.js';
 import { compareTasks, dueLabel, normProjectStatus, setTaskStatus, taskFromFile, taskProgress } from '../domain/tasks.js';
@@ -209,6 +210,8 @@ export class CentralView extends obsidian.ItemView {
     const plugin = this.plugin;
     const head = card.createDiv({ cls: 'central-card-head' });
     head.createEl('h2', { text: 'Agenda de hoje' });
+    const off = dayOffName(moment().format('YYYY-MM-DD'), plugin.getFolgas());
+    if (off) head.createSpan({ cls: 'central-off-name', text: off });
     head.createDiv({ cls: 'central-ag-spacer' });
     const add = head.createEl('button', { cls: 'central-small-btn', text: '+ Evento' });
     add.addEventListener('click', () => plugin.openEventModal({}));

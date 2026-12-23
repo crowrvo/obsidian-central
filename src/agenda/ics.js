@@ -5,6 +5,7 @@ export function normKind(k) {
   const s = String(k == null ? '' : k).trim().toLowerCase();
   if (s.startsWith('imped')) return 'Impedimento';
   if (s.startsWith('reuni')) return 'Reunião';
+  if (s === 'folga') return 'Folga';
   return 'Compromisso';
 }
 

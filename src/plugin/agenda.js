@@ -3,6 +3,7 @@ import { linkTarget, normDate, normTime, sanitizeName, vaultNotes } from 'obsidi
 import { localMs, normKind, parseICS } from '../agenda/ics.js';
 import { EVENTS_DIR, TASKS_DIR, moment } from '../constants.js';
 import { isAgendaTaskStatus, isCancelledTitle, isDoneStatus } from '../domain/tasks.js';
+import { folgaDays } from '../domain/calendar.js';
 import { EventModal, IcsDetailModal } from '../modals/event.js';
 
 export class AgendaMethods {
@@ -81,6 +82,20 @@ export class AgendaMethods {
     return items.sort((a, b) => (b.allDay ? 1 : 0) - (a.allDay ? 1 : 0) || a.start - b.start);
   }
 
+  // Folgas do vault (nota de evento com kind Folga, sem horário), mesmo com a fonte Agenda oculta.
+  getFolgas() {
+    const list = [];
+    for (const f of vaultNotes(this.app)) {
+      if (!f.path.startsWith(EVENTS_DIR)) continue;
+      const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+      if (!fm || String(fm.type || '').trim().toLowerCase() !== 'event' || normKind(fm.kind) !== 'Folga') continue;
+      const date = normDate(fm.date);
+      if (!date || normTime(fm.start) || isDoneStatus(fm.status)) continue;
+      list.push({ date, endDate: normDate(fm.end_date), name: String(fm.title || f.basename.replace(/^\d{4}-\d{2}-\d{2}\s*/, '')) });
+    }
+    return folgaDays(list);
+  }
+
   openAgendaItem(it, e) {
     if (it.file) this.openNote(it.file, e);
     else new IcsDetailModal(this.app, this, it).open();
@@ -95,8 +110,9 @@ export class AgendaMethods {
     try {
       const dir = EVENTS_DIR.slice(0, -1);
       if (!vault.getAbstractFileByPath(dir)) await vault.createFolder(dir);
+      const allDay = d.allDay || normKind(d.kind) === 'Folga';
       const safe = sanitizeName(title).slice(0, 120).trim() || 'Evento';
-      const base = d.date + (d.allDay ? '' : ' ' + String(d.start).replace(':', '')) + ' ' + safe;
+      const base = d.date + (allDay ? '' : ' ' + String(d.start).replace(':', '')) + ' ' + safe;
       let path = EVENTS_DIR + base + '.md';
       let n = 2;
       while (vault.getAbstractFileByPath(path)) path = EVENTS_DIR + base + ' ' + n++ + '.md';
@@ -106,8 +122,8 @@ export class AgendaMethods {
         'type: event',
         'title: ' + q(title),
         'date: ' + d.date,
-        'start: ' + (d.allDay ? '""' : q(d.start)),
-        'end: ' + (d.allDay ? '""' : q(d.end || '')),
+        'start: ' + (allDay ? '""' : q(d.start)),
+        'end: ' + (allDay ? '""' : q(d.end || '')),
         'end_date: ' + (d.endDate && d.endDate !== d.date ? d.endDate : ''),
         'kind: ' + normKind(d.kind),
         'location: ' + q(d.location || ''),
@@ -127,8 +143,11 @@ export class AgendaMethods {
 
   // ----- agenda: calendários ICS externos (somente leitura) -----
   calendarStatusText(range) {
-    const cals = this.settings.calendars.filter((c) => c.enabled && c.url);
-    if (!cals.length) return '';
+    const enabled = this.settings.calendars.filter((c) => c.enabled);
+    const cals = enabled.filter((c) => c.url);
+    const missing = enabled.filter((c) => !c.url).map((c) => c.name || 'Calendário');
+    const noUrl = missing.length ? 'URL não encontrada em: ' + missing.join(', ') + ' (cole nas configurações)' : '';
+    if (!cals.length) return noUrl;
     let last = 0;
     let lo = -Infinity;
     let hi = Infinity;
@@ -140,8 +159,9 @@ export class AgendaMethods {
       if (cache.error) errs.push(c.name || 'Calendário');
       if (cache.win) { lo = Math.max(lo, cache.win[0]); hi = Math.min(hi, cache.win[1]); }
     }
-    let t = last ? 'Sincronizado às ' + moment(last).format('HH:mm') : 'Ainda não sincronizado';
+    let t = last ? 'Sincronizado às ' + moment(last).format(moment(last).isSame(moment(), 'day') ? 'HH:mm' : 'DD/MM HH:mm') : 'Ainda não sincronizado';
     if (errs.length) t += ' · erro em: ' + errs.join(', ');
+    if (noUrl) t += ' · ' + noUrl;
     if (range && isFinite(lo) && isFinite(hi) && (range.from.valueOf() < lo || range.to.valueOf() > hi)) {
       t += ' · calendários externos: ' + moment(lo).format('DD/MM/YY') + '–' + moment(hi).format('DD/MM/YY');
     }
@@ -155,8 +175,14 @@ export class AgendaMethods {
       return;
     }
     const cals = this.settings.calendars.filter((c) => c.enabled && c.url);
+    const missing = this.settings.calendars.filter((c) => c.enabled && !c.url);
+    // no automático avisa uma vez por sessão
+    if (missing.length && (manual || !this.missingUrlWarned)) {
+      this.missingUrlWarned = true;
+      new obsidian.Notice('Agenda: URL não encontrada em ' + missing.map((c) => '"' + (c.name || 'Calendário') + '"').join(', ') + '. Cole novamente nas configurações.');
+    }
     if (!cals.length) {
-      if (manual) new obsidian.Notice('Nenhum calendário externo configurado.');
+      if (manual && !missing.length) new obsidian.Notice('Nenhum calendário externo configurado.');
       return;
     }
     this.syncing = true;

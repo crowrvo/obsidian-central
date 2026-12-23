@@ -2,7 +2,7 @@ import * as obsidian from 'obsidian';
 import { pad2, safeColor } from 'obsidian-kit';
 import { moment } from '../constants.js';
 
-export function kindKey(k) { return k === 'Impedimento' ? 'impedimento' : k === 'Reunião' ? 'reuniao' : 'compromisso'; }
+export function kindKey(k) { return k === 'Folga' ? 'folga' : k === 'Impedimento' ? 'impedimento' : k === 'Reunião' ? 'reuniao' : 'compromisso'; }
 
 export function itemKey(it) {
   if (it.source === 'task') return 'tarefa';

@@ -1,6 +1,7 @@
 import * as obsidian from 'obsidian';
 import { MONTHS, MONTHS_ABBR, WEEKDAYS, longDate, pad2, safeColor } from 'obsidian-kit';
 import { dayItemsOf, itemKey, itemTimeLabel, renderItemChip } from '../agenda/items.js';
+import { dayOffName, isDiaUtil } from '../domain/calendar.js';
 import { AGENDA_TYPE, KIND_ICON, moment } from '../constants.js';
 
 export class CentralAgendaView extends obsidian.ItemView {
@@ -89,6 +90,7 @@ export class CentralAgendaView extends obsidian.ItemView {
     const range = this.range();
     const items = this.plugin.getAgendaItems(range.from.toDate(), range.to.toDate());
     this.renderToolbar(root, range);
+    this.folgas = this.plugin.getFolgas();
     if (this.mode === 'month') this.renderMonth(root, items, range);
     else if (this.mode === 'list') this.renderList(root, items, range);
     else {
@@ -148,6 +150,13 @@ export class CentralAgendaView extends obsidian.ItemView {
     if (st) row.createSpan({ cls: 'central-ag-status', text: st });
   }
 
+  // Marca dia não útil e devolve o nome do feriado/folga ('' se não houver).
+  markOff(el, day) {
+    const date = day.format('YYYY-MM-DD');
+    if (!isDiaUtil(date, this.folgas)) el.addClass('is-off');
+    return dayOffName(date, this.folgas);
+  }
+
   renderMonth(root, items, range) {
     const wrap = root.createDiv({ cls: 'central-card central-month' });
     const head = wrap.createDiv({ cls: 'central-month-head' });
@@ -162,6 +171,8 @@ export class CentralAgendaView extends obsidian.ItemView {
       if (day.isSame(today, 'day')) cell.addClass('is-today');
       const num = cell.createDiv({ cls: 'central-month-num', text: String(day.date()) });
       num.addEventListener('click', (e) => { e.stopPropagation(); this.goDay(day); });
+      const off = this.markOff(cell, day);
+      if (off) cell.createSpan({ cls: 'central-off-name', text: off, attr: { title: off } });
       const its = dayItemsOf(items, day);
       for (const it of its.slice(0, 3)) renderItemChip(cell, it, this.plugin, false);
       if (its.length > 3) {
@@ -208,6 +219,8 @@ export class CentralAgendaView extends obsidian.ItemView {
       if (p.d.isSame(today, 'day')) h.addClass('is-today');
       h.createSpan({ cls: 'central-tg-dow', text: WEEKDAYS[p.d.day()].slice(0, 3) });
       h.createSpan({ cls: 'central-tg-dnum', text: String(p.d.date()) });
+      const off = this.markOff(h, p.d);
+      if (off) h.createSpan({ cls: 'central-off-name', text: off, attr: { title: off } });
       if (days.length > 1) h.addEventListener('click', () => this.goDay(p.d));
     }
 
@@ -215,6 +228,7 @@ export class CentralAgendaView extends obsidian.ItemView {
     all.createDiv({ cls: 'central-tg-gutter', text: 'dia todo' });
     for (const p of per) {
       const cell = all.createDiv({ cls: 'central-tg-allcell' });
+      this.markOff(cell, p.d);
       for (const it of p.allDay) renderItemChip(cell, it, plugin, false);
       cell.addEventListener('click', () => plugin.openEventModal({ date: p.d.format('YYYY-MM-DD'), allDay: true }));
     }
@@ -231,6 +245,7 @@ export class CentralAgendaView extends obsidian.ItemView {
     for (const p of per) {
       const col = inner.createDiv({ cls: 'central-tg-col' });
       if (p.d.isSame(today, 'day')) col.addClass('is-today');
+      this.markOff(col, p.d);
       col.addEventListener('click', (e) => {
         const y = e.clientY - col.getBoundingClientRect().top;
         const mins = minH * 60 + Math.floor(((y / HH) * 60) / 30) * 30;
@@ -286,11 +301,14 @@ export class CentralAgendaView extends obsidian.ItemView {
     const today = moment().startOf('day');
     for (const d = range.from.clone(); d.isBefore(range.to); d.add(1, 'day')) {
       const its = dayItemsOf(items, d);
-      if (!its.length) continue;
+      const off = dayOffName(d.format('YYYY-MM-DD'), this.folgas);
+      if (!its.length && !off) continue;
       any = true;
       const grp = card.createDiv({ cls: 'central-aglist-day' });
       const h = grp.createDiv({ cls: 'central-aglist-head' });
       h.createSpan({ text: longDate(d) });
+      this.markOff(grp, d);
+      if (off) h.createSpan({ cls: 'central-off-name', text: off });
       if (d.isSame(today, 'day')) h.createSpan({ cls: 'central-badge is-active', text: 'Hoje' });
       for (const it of its) {
         const key = itemKey(it);

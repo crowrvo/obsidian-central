@@ -35,8 +35,9 @@ export const DEFAULT_SETTINGS = {
   dashArea: '',
   favProjects: [],
   syncMinutes: 30,
-  workStart: 7,
-  workEnd: 22,
+  workStart: 10,
+  workEnd: 19,
+  workHoursMigrated: false,
   defaultView: 'month',
   agendaShortcutsAdded: false,
   concessaoShortcutsAdded: false,
@@ -44,7 +45,7 @@ export const DEFAULT_SETTINGS = {
   shortcuts: DEFAULT_SHORTCUTS.map((s) => Object.assign({}, s)),
 };
 
-export const KIND_ICON = { impedimento: 'lock', reuniao: 'users', compromisso: 'calendar', tarefa: 'list-checks', externo: 'clock' };
+export const KIND_ICON = { impedimento: 'lock', reuniao: 'users', compromisso: 'calendar', tarefa: 'list-checks', externo: 'clock', folga: 'palmtree' };
 export const IMPED_RE = /impediment|aguardando|bloque/i;
 export const TASK_PREFIX_RE = /^\s*(?:[-*+]|\d+[.)])\s+\[.\]\s?/;
 export const PROJECT_STATUSES = ['Planejado', 'Em andamento', 'Pausado', 'Concluído'];

@@ -1,10 +1,10 @@
-# Handoff — 2026-12-17
+# Handoff — 2026-12-23
 
 ## Estado
 | Repo | Versão | Conteúdo |
 |---|---|---|
 | [obsidian-kit](https://github.com/crowrvo/obsidian-kit) | v0.1.0 | helpers compartilhados (datas, notas, gráficos SVG, UI, mixins, dinheiro); só código-fonte, embutido no build de cada plugin |
-| obsidian-central (este) | 1.15.0 | `src/` (ESM + esbuild); id de tarefa, serviços/portas, conflitos de sync com escolha; plugins fora do sync; área Trabalho/Pessoal; favoritos por dispositivo |
+| obsidian-central (este) | 1.17.0 | `src/` (ESM + esbuild); id de tarefa, serviços/portas, conflitos de sync com escolha; plugins fora do sync; área Trabalho/Pessoal; favoritos por dispositivo; expediente 10–19, feriados/folgas e dia útil (`src/domain/calendar.js`); aviso de URL ICS ausente |
 | [obsidian-financas](https://github.com/crowrvo/obsidian-financas) | 0.3.1 | contas, lançamentos mensais, orçamento, recorrentes, parcelas/empréstimos, OFX/CSV, nota da conta estilo banco |
 | [obsidian-novel](https://github.com/crowrvo/obsidian-novel) | 0.2.2 | manuscrito, capítulos ordenáveis, metas diárias, compilação (pandoc), pastas de apoio |
 

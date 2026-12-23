@@ -6,6 +6,7 @@ import { ConcessaoPickModal, NewConcessaoModal } from './modals/concessao.js';
 import { ServiceModal } from './modals/service.js';
 import { TaskIdPickModal } from './modals/task.js';
 import { ConcessaoPanel } from './panels/concessao.js';
+import { migrateWorkHours } from './domain/calendar.js';
 import { taskIdOf } from './domain/tasks.js';
 import { ProjectPanel } from './panels/project.js';
 import { ServicePanel } from './panels/services.js';
@@ -126,7 +127,7 @@ export default class CentralPlugin extends obsidian.Plugin {
     this.settings.icsCache = Object.assign({}, saved.icsCache);
     this.settings.hiddenSources = Object.assign({}, saved.hiddenSources);
     this.settings.syncMinutes = Math.max(5, Number(this.settings.syncMinutes) || 30);
-    if (!(this.settings.workEnd > this.settings.workStart)) { this.settings.workStart = 7; this.settings.workEnd = 22; }
+    if (!(this.settings.workEnd > this.settings.workStart)) { this.settings.workStart = 10; this.settings.workEnd = 19; }
     await this.loadSync(saved);
     const store = this.secretStore();
     let migrate = false;
@@ -137,6 +138,7 @@ export default class CentralPlugin extends obsidian.Plugin {
       delete c.secret;
     }
     if (migrate) await this.saveData(this.persistable());
+    if (migrateWorkHours(this.settings)) await this.saveData(this.persistable());
     if (!this.settings.agendaShortcutsAdded) {
       const has = (t) => this.settings.shortcuts.some((x) => x.target === t);
       if (!has('central:new-event')) this.settings.shortcuts.push({ label: 'Novo evento', icon: 'calendar-plus', type: 'command', target: 'central:new-event' });
@@ -217,8 +219,11 @@ export default class CentralPlugin extends obsidian.Plugin {
       const o = Object.assign({}, c);
       if (st) {
         try {
-          const r = st.setSecret(this.secretId(c), c.url || '');
-          if (r && r.catch) r.catch(() => {});
+          // URL vazia pode ser falha ao ler o segredo: não sobrescreve (limpar é via forgetSecret).
+          if (c.url) {
+            const r = st.setSecret(this.secretId(c), c.url);
+            if (r && r.catch) r.catch(() => {});
+          }
           o.url = '';
           o.secret = true;
         } catch (e) { /* fallback: mantém a URL no data.json */ }
